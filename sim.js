@@ -3,9 +3,12 @@ export const C = {
   DUR: 240, STEP: 1 / 120,
   ORBIT_A: 305, ORBIT_B: 175, ORBIT_SPEED: 1.45, CAPTURE: 290, CATCH: 6,
   FLING: 690, DRAG: 0.8, PULL: 980, HOME_SPEED: 560, FLOW: 75,
-  FADE_SAFE: 0.027, FADE_OUT: 0.02, FADE_FAR: 0.05, MOTE_LIGHT: 0.036, HIT: 0.34,
-  WARN: 1.15, STRIKE_R: 105, WAKE_FULL: 300,
+  FADE_SAFE: 0.027, FADE_OUT: 0.034, FADE_FAR: 0.05, MOTE_LIGHT: 0.032, HIT: 0.34,
+  WARN: 1.15, STRIKE_R: 105, WAKE_FULL: 620,
 };
+// What the whale does for you as it wakes. A reward should change what you can do.
+export const STAGES = [.22, .55, .9], SURGE = 2.4;
+export const reach = s => s.stage >= 2 ? 430 : C.CAPTURE;
 // Hiding costs more the closer you are to morning.
 const SAFE = [1, 1.15, .8, 1.5];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -30,7 +33,7 @@ export function create(seed = 1) {
   return {
     rnd, t: 0, mode: 'play', p: { x: -C.ORBIT_A, y: 0 }, v: { x: 0, y: -200 }, whaleY: 0,
     orbit: { ux: 1, uy: 0, wx: 0, wy: -1, join: false }, dir: 1, tucked: true, light: .75, out: 0, dist: 0,
-    chain: 0, carried: 0, phrase: [], wake: 0, motes: [], strikes: [], nextStrike: 3, nextStream: 0, ev: [], hits: 0, got: 0, place: 0, stars: [], calf: null,
+    chain: 0, carried: 0, phrase: [], wake: 0, motes: [], strikes: [], nextStrike: 3, nextStream: 0, ev: [], hits: 0, got: 0, place: 0, stars: [], calf: null, stage: 0, surge: 0, song: 9, nextSong: 2,
   };
 }
 
@@ -69,7 +72,7 @@ export function step(s, hold) {
   s.homing = hold && !s.tucked;
 
   if (hold) {
-    if (!s.tucked && s.dist < C.CAPTURE) {
+    if (!s.tucked && s.dist < reach(s)) {
       // The circle lies along the line you came in on. A clear sideways lean picks which side of the whale you pass;
       // a dead-on arrival passes over its back, or by its head when coming from above or below.
       const sp = Math.hypot(v.x, v.y) || 1, ux = v.x / sp, uy = v.y / sp, lean = (p.x * -uy + ry * ux) / (s.dist || 1);
@@ -111,7 +114,7 @@ export function step(s, hold) {
     if (!hold) {
       const g = 60 + I * 150;
       const wx = -C.FLOW - I * 60 + Math.sin(p.y * .006 + s.t * .7) * g, wy = Math.sin(p.x * .005 - s.t * .9) * g;
-      v.x += (wx - v.x) * C.DRAG * dt; v.y += (wy - v.y) * C.DRAG * dt;
+      const drag = s.surge > 0 ? C.DRAG * .25 : C.DRAG; v.x += (wx - v.x) * drag * dt; v.y += (wy - v.y) * drag * dt;
     }
     p.x += v.x * dt; p.y += v.y * dt;
     s.light -= (C.FADE_OUT + C.FADE_FAR * clamp((s.dist - 380) / 700, 0, 2.5)) * dt;
@@ -122,17 +125,25 @@ export function step(s, hold) {
     if (n === s.stars.length && !s.calf) { s.calf = { shield: true, born: s.t }; s.wake = Math.min(1, s.wake + .15); s.ev.push({ k: 'calf' }); }
   }
 
+  while (s.stage < 3 && s.wake >= STAGES[s.stage]) { s.stage++; s.ev.push({ k: 'stage', n: s.stage }); if (s.stage === 1) s.nextSong = .8; }
+  s.surge = Math.max(0, s.surge - dt); s.song += dt;
+  if (s.stage && (s.nextSong -= dt) <= 0) { s.nextSong = 7.5; s.song = 0; s.ev.push({ k: 'song' }); }
+
   // Motes
   s.nextStream -= dt;
   if (s.nextStream <= 0 && s.motes.length < 44) { stream(s); s.nextStream = inEye(s.t) ? 1.6 : 1.25 - I * .35; }
   for (let i = s.motes.length - 1; i >= 0; i--) {
     const m = s.motes[i]; m.age += dt; m.x -= C.FLOW * dt * (inEye(s.t) ? .4 : 1);
     const dx = p.x - m.x, dy = p.y - m.y, d = Math.hypot(dx, dy);
-    if (m.age > .4 && d < 125 && !s.tucked) { const f = 420 * (1 - d / 125) * dt / (d || 1); m.x += dx * f; m.y += dy * f; }
+    const R = s.surge > 0 ? 360 : 125, pull = s.surge > 0 ? 1300 : 420;
+    if (m.age > .4 && d < R && !s.tucked && !(m.big && s.surge > 0)) { const f = Math.min(d, pull * (1 - d / R) * dt) / (d || 1); m.x += dx * f; m.y += dy * f; }
+    // The song: a ring that spreads from the whale and carries small lights toward you.
+    if (s.song < 2.2 && !m.big && Math.hypot(m.x, m.y) < s.song * 620) { const f = 190 * dt / (d || 1); if (!s.tucked || Math.hypot(m.x, m.y) > 400) { m.x += dx * f; m.y += dy * f; } }
     if (m.age > .4 && d < 44) {
       s.motes.splice(i, 1); s.chain++; s.got++;
       s.carried += (m.big ? 3 : 1) * (1 + Math.min(s.chain, 14) * .09); s.phrase.push(m.note);
       s.light = Math.min(1, s.light + C.MOTE_LIGHT * (m.big ? 2.2 : 1));
+      if (m.big) { const sp = Math.hypot(v.x, v.y) || 1, to = Math.max(sp, 760); v.x *= to / sp; v.y *= to / sp; s.surge = SURGE; s.ev.push({ k: 'surge', x: m.x, y: m.y }); }
       s.ev.push({ k: 'mote', note: m.note, chain: s.chain, big: m.big, x: m.x, y: m.y });
     } else if (m.age > 15 || m.x < -1100) s.motes.splice(i, 1);
   }

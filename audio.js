@@ -88,6 +88,9 @@ export function makeSound() {
         hiss({ f: 7000, to: 700, type: 'lowpass', vol: .8 * v, dur: .22, attack: .001, x }); hiss({ f: 900, to: 90, type: 'lowpass', vol: .9 * v, dur: 1.9, attack: .01, at: .03, x, wet: .5 });
         if (e.on) { duck = 1; hiss({ f: 240, to: 60, type: 'lowpass', vol: 1, dur: .5, wet: 0 }); }
       }
+      if (e.k === 'surge') { hiss({ f: 300, to: 4200, q: .9, vol: .34, dur: .9, attack: .1 }); for (const n of [0, 3, 5, 7]) chime(n, 6, true, 0); }
+      if (e.k === 'song') { sing([0, 3, 5, 3], { delay: .02, len: .42, vol: .15, dry: .7, pan: side(0, s) * .8 }); nextCall = 9; }
+      if (e.k === 'stage') sing([[0, 3, 5], [0, 3, 5, 7], [0, 3, 5, 7, 9]][e.n - 1], { delay: .9, len: .5, vol: .22, dry: .8 });
       if (e.k === 'star') { chime([0, 2, 3, 5, 6, 7, 9][e.n - 1], 8, true, side(e.x, s)); }
       if (e.k === 'calf') { sing([5, 7, 9, 8], { delay: .5, len: .32, vol: .16, base: 293.6, dry: .8, pan: -.2 }); sing([0, 3, 5, 7], { delay: 2, len: .7, vol: .2, dry: .7 }); nextCall = 8; }
       if (e.k === 'shield') sing([9, 7, 5], { delay: .1, len: .2, vol: .2, base: 293.6, dry: 1 });

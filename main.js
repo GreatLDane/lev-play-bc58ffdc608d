@@ -7,10 +7,14 @@ const view = makeView($('sky'), $('life')), sound = makeSound();
 let s = create(1), phase = 'title', hold = false, acc = 0, last = 0, since = 0, paused = false, learned = 0, clock = 0;
 // Said once, on arrival. The glow ahead does the rest.
 const HINT = ['morning is far off', 'keep clear of the circles', 'touch every star', 'morning is just ahead']; let placeT = 0;
-const arrive = n => { $('place').innerHTML = `${PLACES[n].name}<br><small>${HINT[n]}</small>`; $('place').classList.add('on'); placeT = 4.2; };
+const queue = [], show = (a, b, d = 4.2) => { if (placeT > 0) { queue.push([a, b, d]); placeT = Math.min(placeT, 2.2); return; } $('place').innerHTML = `${a}<br><small>${b}</small>`; $('place').classList.add('on'); placeT = d; };
+const WAKES = [['the whale stirs', 'its song sends lights your way'], ['the whale is half awake', 'it can catch you from farther out'], ['the whale is awake', 'its glow holds back the dark']];
+// Each thing is explained once, the moment it first happens.
+const told = {}; let tellT = 0; const tell = (k, t) => { if (told[k] || !learned) return; told[k] = 1; say(t); tellT = 3.4; };
+const arrive = n => { queue.length = 0; placeT = 0; $('place').innerHTML = `${PLACES[n].name}<br><small>${HINT[n]}</small>`; $('place').classList.add('on'); placeT = 4.2; };
 let best = 0; try { best = +localStorage.leviathan || 0; } catch { }
 const nearness = t => t < 60 ? 'the night was young' : t < 115 ? 'not yet halfway to morning' : t < 150 ? 'halfway to morning' : t < 205 ? 'morning was close' : 'morning was moments away';
-const ended = won => { $('place').classList.remove('on'); placeT = 0; const far = s.t > best + 1 && best > 0 && !won; best = Math.max(best, s.t); try { localStorage.leviathan = best; } catch { } return won ? `the light reached morning${s.calf ? '<br>and you did not come alone' : ''}` : `the night kept you in ${PLACES[s.place].name}<br>${nearness(s.t)}${far ? '<br>your farthest yet' : ''}`; };
+const ended = won => { $('place').classList.remove('on'); placeT = 0; tellT = 0; queue.length = 0; const far = s.t > best + 1 && best > 0 && !won; best = Math.max(best, s.t); try { localStorage.leviathan = best; } catch { } return won ? `the light reached morning${s.calf ? '<br>and you did not come alone' : ''}` : `the night kept you in ${PLACES[s.place].name}<br>${nearness(s.t)}${far ? '<br>your farthest yet' : ''}`; };
 const say = t => { if (t) sub.innerHTML = t; sub.classList.toggle('on', !!t); };
 
 function begin() {
@@ -50,13 +54,18 @@ function frame(ms) {
     for (const e of s.ev) {
       view.event(e, s); if (phase !== 'title') sound.event(e, s);
       if (e.k === 'place') arrive(e.n);
-      if (e.k === 'calf') { $('place').innerHTML = 'a calf<br><small>it will take one strike for you</small>'; $('place').classList.add('on'); placeT = 5; }
+      if (e.k === 'calf') show('a calf', 'it will take one strike for you', 5);
+      if (e.k === 'stage' && phase === 'play') show(...WAKES[e.n - 1]);
+      if (e.k === 'mote' && phase === 'play') e.big ? tell('big', 'a great light pulls the others to you') : tell('small', 'every light keeps you burning');
+      if (e.k === 'give' && phase === 'play') tell('give', 'what you bring home wakes the whale');
+      if (e.k === 'strike' && e.on && s.hits) tell('hit', 'lightning takes all you carry');
       if (e.k === 'fling') { if (!learned) say('hold to come home'); }
       if (e.k === 'tuck' && !learned) { learned = 1; say(''); }
       if (e.k === 'lost') { phase = 'end'; since = 0; started = false; const m = ended(false); setTimeout(() => phase === 'end' && say(m), 1200); }
       if (e.k === 'dawn') { phase = 'end'; since = -5; started = false; const m = ended(true); setTimeout(() => { if (phase === 'end') { $('place').innerHTML = 'morning'; $('place').classList.add('on'); say(m); } }, 3200); }
     }
-    s.ev.length = 0; if (placeT > 0 && (placeT -= dt) <= 0) $('place').classList.remove('on');
+    s.ev.length = 0; if (tellT > 0 && (tellT -= dt) <= 0 && phase === 'play') say('');
+    if (placeT > 0 && (placeT -= dt) <= 0) { $('place').classList.remove('on'); if (queue.length) setTimeout(() => phase === 'play' && placeT <= 0 && queue.length && show(...queue.shift()), 900); }
     if (phase === 'play' && started && !learned && s.tucked && s.t > 2.2) say('let go');
   }
   view.draw(s, paused ? 0 : dt, { phase, hold, since, eye: inEye(s.t), storm: phase === 'title' ? .25 : storm(s.t), voice: sound.voice(), thunder: k => phase === 'play' && sound.thunder(k) });
