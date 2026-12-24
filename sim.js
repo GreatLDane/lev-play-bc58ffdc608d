@@ -1,7 +1,7 @@
 // Rules only: no drawing, sound or browser. Coordinates move with the whale, which stays near the origin.
 export const C = {
   DUR: 240, STEP: 1 / 120,
-  ORBIT_A: 305, ORBIT_B: 165, ORBIT_SPEED: 1.45, CAPTURE: 1.25, CATCH: 6,
+  ORBIT_A: 305, ORBIT_B: 175, ORBIT_SPEED: 1.45, CAPTURE: 290, CATCH: 6,
   FLING: 690, DRAG: 0.8, PULL: 980, HOME_SPEED: 560, FLOW: 75,
   FADE_SAFE: 0.027, FADE_OUT: 0.02, FADE_FAR: 0.05, MOTE_LIGHT: 0.036, HIT: 0.34,
   WARN: 1.15, STRIKE_R: 105, WAKE_FULL: 300,
@@ -22,7 +22,7 @@ export function create(seed = 1) {
   const rnd = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   return {
     rnd, t: 0, mode: 'play', p: { x: -C.ORBIT_A, y: 0 }, v: { x: 0, y: -200 }, whaleY: 0,
-    theta: Math.PI, dir: 1, tucked: true, light: .75, out: 0, dist: 0,
+    orbit: { ux: 1, uy: 0, wx: 0, wy: -1, join: false }, dir: 1, tucked: true, light: .75, out: 0, dist: 0,
     chain: 0, carried: 0, phrase: [], wake: 0, motes: [], strikes: [], nextStrike: 3, nextStream: 0, ev: [], hits: 0, got: 0,
   };
 }
@@ -54,12 +54,14 @@ export function step(s, hold) {
   const p = s.p, v = s.v, ry = p.y - s.whaleY;
   s.dist = Math.hypot(p.x, ry);
   s.homing = hold && !s.tucked;
-  const ring = Math.hypot(p.x / C.ORBIT_A, ry / C.ORBIT_B);
 
   if (hold) {
-    if (!s.tucked && ring < C.CAPTURE) {
-      s.tucked = true; s.theta = Math.atan2(ry / C.ORBIT_B, p.x / C.ORBIT_A);
-      s.dir = p.x * v.y - ry * v.x >= 0 ? 1 : -1;
+    if (!s.tucked && s.dist < C.CAPTURE) {
+      // The circle lies along the line you came in on. A clear sideways lean picks which side of the whale you pass;
+      // a dead-on arrival passes over its back, or by its head when coming from above or below.
+      const sp = Math.hypot(v.x, v.y) || 1, ux = v.x / sp, uy = v.y / sp, lean = (p.x * -uy + ry * ux) / (s.dist || 1);
+      const side = Math.abs(lean) > .2 ? Math.sign(lean) : -uy * .5 - ux > 0 ? 1 : -1;
+      s.tucked = true; s.orbit = { ux, uy, wx: -uy * side, wy: ux * side, join: true }; s.dir = -side;
       s.ev.push({ k: 'tuck', speed: Math.hypot(v.x, v.y) });
       if (s.carried) {
         s.wake = Math.min(1, s.wake + s.carried / C.WAKE_FULL);
@@ -69,9 +71,15 @@ export function step(s, hold) {
     }
     if (s.tucked) {
       // The orbit bends the path you came in on. It never snaps you onto the ring.
-      s.theta = Math.atan2(ry / C.ORBIT_B, p.x / C.ORBIT_A);
-      const c = Math.cos(s.theta), n = Math.sin(s.theta), w = s.dir * C.ORBIT_SPEED, k = 1 - Math.exp(-C.CATCH * dt);
-      const gx = -C.ORBIT_A * n * w + (C.ORBIT_A * c - p.x) * 3.5, gy = C.ORBIT_B * c * w + (C.ORBIT_B * n - ry) * 3.5;
+      // a runs along the arrival line, b toward the side you pass on.
+      const q = s.orbit, a = p.x * q.ux + ry * q.uy, b = p.x * q.wx + ry * q.wy, k = 1 - Math.exp(-C.CATCH * dt); let ga, gb;
+      if (q.join && (a > -50 || b > C.ORBIT_B)) q.join = false;
+      if (q.join) { const da = 30 - a, db = C.ORBIT_B - b, l = Math.hypot(da, db); ga = da / l * 500; gb = db / l * 500; }
+      else {
+        const f = Math.atan2(a / C.ORBIT_A, b / C.ORBIT_B), n = Math.sin(f), c = Math.cos(f);
+        ga = C.ORBIT_A * (c * C.ORBIT_SPEED + n * 3.5) - a * 3.5; gb = C.ORBIT_B * (-n * C.ORBIT_SPEED + c * 3.5) - b * 3.5;
+      }
+      const gx = q.ux * ga + q.wx * gb, gy = q.uy * ga + q.wy * gb;
       v.x += (gx - v.x) * k; v.y += (gy - v.y) * k; p.x += v.x * dt; p.y += v.y * dt;
     } else {
       const d = s.dist || 1, ux = -p.x / d, uy = -ry / d;
