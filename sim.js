@@ -1,7 +1,7 @@
 // Rules only: no drawing, sound or browser. Coordinates move with the whale, which stays near the origin.
 export const C = {
   DUR: 240, STEP: 1 / 120,
-  ORBIT_A: 305, ORBIT_B: 165, ORBIT_SPEED: 1.45, CAPTURE: 1.25,
+  ORBIT_A: 305, ORBIT_B: 165, ORBIT_SPEED: 1.45, CAPTURE: 1.25, CATCH: 6,
   FLING: 690, DRAG: 0.8, PULL: 980, HOME_SPEED: 560, FLOW: 75,
   FADE_SAFE: 0.027, FADE_OUT: 0.02, FADE_FAR: 0.05, MOTE_LIGHT: 0.036, HIT: 0.34,
   WARN: 1.15, STRIKE_R: 105, WAKE_FULL: 300,
@@ -27,15 +27,10 @@ export function create(seed = 1) {
   };
 }
 
-// Where letting go right now would send you.
+// Letting go never steers. You leave the way you were already going.
 export function launch(s) {
-  const c = Math.cos(s.theta), n = Math.sin(s.theta);
-  let tx = -C.ORBIT_A * n * s.dir, ty = C.ORBIT_B * c * s.dir;
-  let ox = c / C.ORBIT_A, oy = n / C.ORBIT_B;
-  const tl = Math.hypot(tx, ty), ol = Math.hypot(ox, oy);
-  tx = tx / tl * .72 + ox / ol * .7; ty = ty / tl * .72 + oy / ol * .7;
-  const l = Math.hypot(tx, ty);
-  return { x: tx / l, y: ty / l };
+  const l = Math.hypot(s.v.x, s.v.y) || 1;
+  return { x: s.v.x / l, y: s.v.y / l };
 }
 
 function stream(s) {
@@ -73,10 +68,11 @@ export function step(s, hold) {
       s.carried = 0; s.chain = 0; s.phrase = []; s.out = 0;
     }
     if (s.tucked) {
-      s.theta += s.dir * C.ORBIT_SPEED * dt;
-      const gx = Math.cos(s.theta) * C.ORBIT_A, gy = s.whaleY + Math.sin(s.theta) * C.ORBIT_B, k = 1 - Math.exp(-7 * dt);
-      const nx = p.x + (gx - p.x) * k, ny = p.y + (gy - p.y) * k;
-      v.x = (nx - p.x) / dt; v.y = (ny - p.y) / dt; p.x = nx; p.y = ny;
+      // The orbit bends the path you came in on. It never snaps you onto the ring.
+      s.theta = Math.atan2(ry / C.ORBIT_B, p.x / C.ORBIT_A);
+      const c = Math.cos(s.theta), n = Math.sin(s.theta), w = s.dir * C.ORBIT_SPEED, k = 1 - Math.exp(-C.CATCH * dt);
+      const gx = -C.ORBIT_A * n * w + (C.ORBIT_A * c - p.x) * 3.5, gy = C.ORBIT_B * c * w + (C.ORBIT_B * n - ry) * 3.5;
+      v.x += (gx - v.x) * k; v.y += (gy - v.y) * k; p.x += v.x * dt; p.y += v.y * dt;
     } else {
       const d = s.dist || 1, ux = -p.x / d, uy = -ry / d;
       v.x += ux * C.PULL * dt; v.y += uy * C.PULL * dt;
@@ -86,8 +82,8 @@ export function step(s, hold) {
       const sp = Math.hypot(v.x, v.y); if (sp > C.HOME_SPEED) { const f = 1 - 2.2 * dt * (1 - C.HOME_SPEED / sp); v.x *= f; v.y *= f; }
     }
   } else if (s.tucked) {
-    const l = launch(s); s.tucked = false;
-    v.x = l.x * C.FLING; v.y = l.y * C.FLING; s.ev.push({ k: 'fling' });
+    const l = launch(s), sp = Math.max(C.FLING, Math.hypot(v.x, v.y)); s.tucked = false;
+    v.x = l.x * sp; v.y = l.y * sp; s.ev.push({ k: 'fling' });
   }
   if (!s.tucked) {
     s.out += dt;
