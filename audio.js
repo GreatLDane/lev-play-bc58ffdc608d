@@ -29,6 +29,10 @@ export function makeSound() {
     for (const [f, v] of [[73.4, .5], [110, .34], [146.9, .3], [220.6, .12]]) { const o = A.createOscillator(); o.type = 'triangle'; o.frequency.value = f; o.connect(gain(v, bf)); o.start(); }
     // Tether hum.
     g.tetG = gain(0, g.master); g.tet = A.createOscillator(); g.tet.type = 'sine'; g.tet.frequency.value = 293; g.tet.connect(g.tetG); g.tet.start();
+    // The last dark: one low, slightly sour note under everything.
+    g.darkG = gain(0, g.master); for (const [f, v] of [[55, .6], [55.7, .5], [82.1, .22]]) { const o = A.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.connect(gain(v, g.darkG)); o.start(); }
+    // Morning: a warm fifth that rises with every second you last.
+    g.hopeG = gain(0, g.master); g.hopeG.connect(gain(.6, g.room)); for (const [f, v] of [[293.7, .5], [440, .36], [587.3, .22]]) { const o = A.createOscillator(); o.type = 'sine'; o.frequency.value = f; o.connect(gain(v, g.hopeG)); o.start(); }
     g.call = gain(1, g.master);
   }
   // One whale phrase: a gliding voice with a slow throat, sent mostly into the room.
@@ -84,6 +88,10 @@ export function makeSound() {
         hiss({ f: 7000, to: 700, type: 'lowpass', vol: .8 * v, dur: .22, attack: .001, x }); hiss({ f: 900, to: 90, type: 'lowpass', vol: .9 * v, dur: 1.9, attack: .01, at: .03, x, wet: .5 });
         if (e.on) { duck = 1; hiss({ f: 240, to: 60, type: 'lowpass', vol: 1, dur: .5, wet: 0 }); }
       }
+      if (e.k === 'star') { chime([0, 2, 3, 5, 6, 7, 9][e.n - 1], 8, true, side(e.x, s)); }
+      if (e.k === 'calf') { sing([5, 7, 9, 8], { delay: .5, len: .32, vol: .16, base: 293.6, dry: .8, pan: -.2 }); sing([0, 3, 5, 7], { delay: 2, len: .7, vol: .2, dry: .7 }); nextCall = 8; }
+      if (e.k === 'shield') sing([9, 7, 5], { delay: .1, len: .2, vol: .2, base: 293.6, dry: 1 });
+      if (e.k === 'place' && e.n === 3) sing([3, 2, 0], { delay: .3, len: 1, vol: .16, wet: .9 });
       if (e.k === 'lost') sing([4, 2, 0], { delay: 1, len: 1.1, vol: .2, wet: .9 });
       if (e.k === 'dawn') { const n = s.wake; sing([0, 3, 5, 7, 9], { delay: .4, len: 1.1, vol: .2, dry: .7 }); if (n > .3) sing([2, 5, 7, 8, 9], { delay: 1.5, len: 1.1, vol: .15, pan: -.6 }); if (n > .65) sing([0, 2, 3, 5, 7], { delay: 2.6, len: 1.1, vol: .13, base: 293.6, pan: .6 }); }
     },
@@ -93,17 +101,19 @@ export function makeSound() {
       const play = o.phase === 'play', sp = Math.hypot(s.v.x, s.v.y), I = o.eye ? 0 : o.storm, near = Math.max(0, 1 - s.dist / 480);
       const out = play && !s.tucked ? 1 : 0, quiet = o.phase === 'end' ? .3 : 1;
       ease(g.shelter.frequency, (out ? 5200 + I * 5000 : 420 + I * 260) * (1 - duck * .9), out ? .07 : .22);
-      ease(g.windG.gain, (o.eye ? .015 : (.4 + I * .75) * (out ? 1 : .55)) * quiet, .3); ease(g.windF.frequency, 200 + I * 220 + sp * .22, .12);
+      ease(g.windG.gain, (o.eye ? .015 : ([.2, .4, 0, .24][s.place] + I * .75 * (s.place === 3 ? .45 : 1)) * (out ? 1 : .55)) * quiet, .3); ease(g.windF.frequency, 200 + I * 220 + sp * .22, .12);
       ease(g.whisG.gain, out * Math.min(1.1, (sp / 700) ** 2 * .9) * (o.eye ? .35 : 1), .08); ease(g.whisF.frequency, 500 + sp * 1.5, .08);
-      ease(g.rainG.gain, (o.eye ? 0 : I * .15 + .012) * quiet, .5);
+      ease(g.rainG.gain, (o.eye ? 0 : I * (s.place === 3 ? .03 : .15) + .006) * quiet, .5);
       ease(g.bodyG.gain, (near * .09 + (s.tucked ? .05 : 0)) * (.7 + s.wake * .6), .3);
       ease(g.tetG.gain, play && !s.tucked && s.homing ? .035 : 0, .06); ease(g.tet.frequency, 230 + Math.max(0, 900 - s.dist) * .3, .05);
+      ease(g.darkG.gain, play && s.place === 3 ? .13 : 0, 1.2); ease(g.hopeG.gain, play && s.mode === 'play' ? Math.max(0, s.t / 240 - .72) * .13 : 0, 1);
       ease(g.call.gain, 1 - duck * .8, .05);
       if (o.paused) return;
       nextCall -= 1 / 60;
       if (nextCall <= 0 && A.currentTime > singing && o.phase !== 'end') {
         const n = Math.random() * 4 | 0, far = Math.min(1, s.dist / 900);
         sing([[0, 3, 2], [2, 4, 0], [3, 5, 3], [0, 4, 5, 3]][n], { len: .7, vol: (o.eye ? .13 : .12) + far * .1, pan: side(0, s) * .9, dry: .55 - far * .2, wet: .5 + far * .3 });
+        if (s.calf) sing([5, 7, 8], { delay: 2.6, len: .28, vol: .08, base: 293.6, pan: -.3 });
         nextCall = s.tucked ? 8 : 4.5;
       }
       // Low light: a heartbeat that quickens.

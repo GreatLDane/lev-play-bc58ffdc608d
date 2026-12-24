@@ -1,9 +1,9 @@
-import { C, launch } from './sim.js';
+import { C, CALF, CALF_Y, launch } from './sim.js';
 const TAU = Math.PI * 2, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, k) => a + (b - a) * k;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const FRAG = `precision highp float;
-uniform vec2 res,cam,spark,bolt,sheetAt; uniform float sheet,px,t,flow,storm,dawn,light,flash,wake,calm;
+uniform vec2 res,cam,spark,bolt,sheetAt; uniform float sheet,px,t,flow,storm,dawn,light,flash,wake,calm,quiet,dark,hope;
 float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.1;a*=.5;}return s;}
@@ -13,13 +13,17 @@ void main(){
  float c=fbm(q*vec2(1.,1.9)+warp*1.7), far=fbm(w*.0005+vec2(fl*.3,3.));
  float cover=mix(.12,1.,storm); float cloud=smoothstep(.62-cover*.36,.95-cover*.12,c+far*.25);
  vec3 night=mix(vec3(.012,.035,.062),vec3(.03,.085,.115),smoothstep(0.,1.,uv.y+far*.3-.15));
+ night=mix(night,mix(vec3(.030,.022,.075),vec3(.040,.095,.125),uv.y),quiet); night*=1.-.78*dark;
  vec3 sun=mix(vec3(.98,.55,.30),vec3(.20,.30,.46),smoothstep(-.1,.95,uv.y+far*.18));
  vec3 col=mix(night,sun,dawn);
  vec2 sp=(w*.42+vec2(t*2.5,0.))/21., si=floor(sp), sf=fract(sp)-.5; float sr=h(si);
- float star=smoothstep(.075,.0,length(sf-(vec2(h(si+3.1),h(si+7.7))-.5)*.7))*step(.62,sr)*(.35+.65*h(si+1.9))*(.75+.25*sin(t*1.7+sr*40.));
+ float star=smoothstep(.075,.0,length(sf-(vec2(h(si+3.1),h(si+7.7))-.5)*.7))*step(.62-.22*quiet+.3*dark,sr)*(.35+.65*h(si+1.9))*(.75+.25*sin(t*1.7+sr*40.));
  col+=star*(1.-smoothstep(.1,.6,cover))*(1.-dawn)*vec3(.72,.84,.95)*(1.-cloud);
+ float au=fbm(vec2(w.x*.0016+t*.03,w.y*.0004-t*.02)); col+=quiet*(1.-dawn)*vec3(.06,.30,.24)*smoothstep(.42,.8,au)*smoothstep(.25,.95,uv.y);
  vec3 cc=mix(mix(vec3(.020,.062,.086),vec3(.12,.25,.29)*(.75+storm*.7),smoothstep(.32,.85,c)),mix(vec3(.62,.36,.30),vec3(1.,.80,.60),c),dawn);
- col=mix(col,cc,cloud*.9);
+ cc*=1.-.72*dark*(1.-dawn); col=mix(col,cc,cloud*.9);
+ // Morning, always ahead of the whale, always a little nearer.
+ vec2 hz=(uv-vec2(1.06,.40))*vec2(res.x/res.y*.8+.5,1.25); float hl=length(hz); col+=(1.-dawn)*hope*(vec3(1.,.50,.24)*.62*exp(-hl*hl*(9.-5.*hope))+vec3(.85,.30,.32)*.22*exp(-hl*2.6))*(.75+.4*cloud);
  float d=length(w-spark); float body=.35+cloud*1.3;
  col+=vec3(1.,.50,.14)*light*body*(.24*exp(-d*d/30000.)+.045*exp(-d/260.));
  float e=length(w*vec2(1.,1.7)); col+=vec3(.85,.42,.13)*wake*body*.07*exp(-e*e/110000.);
@@ -39,7 +43,7 @@ function makeSky(cv) {
   gl.linkProgram(pr); gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'p');
   gl.vertexAttribPointer(gl.getAttribLocation(pr, 'p'), 2, gl.FLOAT, false, 0, 0);
-  const u = k => gl.getUniformLocation(pr, k), U = {}; for (const k of ['res', 'cam', 'spark', 'bolt', 'sheetAt', 'sheet', 'px', 't', 'flow', 'storm', 'dawn', 'light', 'flash', 'wake', 'calm']) U[k] = u(k);
+  const u = k => gl.getUniformLocation(pr, k), U = {}; for (const k of ['res', 'cam', 'spark', 'bolt', 'sheetAt', 'sheet', 'px', 't', 'flow', 'storm', 'dawn', 'light', 'flash', 'wake', 'calm', 'quiet', 'dark', 'hope']) U[k] = u(k);
   return o => { gl.viewport(0, 0, cv.width, cv.height); for (const k in o) Array.isArray(o[k]) ? gl.uniform2f(U[k], ...o[k]) : gl.uniform1f(U[k], o[k]); gl.drawArrays(gl.TRIANGLES, 0, 3); };
 }
 function sprite(stops) {
@@ -60,7 +64,7 @@ export function makeView(skyCv, cv) {
   const sky = makeSky(skyCv), x = cv.getContext('2d'); let W = 0, H = 0, D = 1;
   const size = () => { W = innerWidth; H = innerHeight; D = Math.min(2, devicePixelRatio || 1); cv.width = W * D; cv.height = H * D; const q = Math.min(1, 560 / Math.max(W, H)); skyCv.width = Math.ceil(W * q); skyCv.height = Math.ceil(H * q); };
   size(); addEventListener('resize', size);
-  let flow = 0, sheet = 0, sheetT = 5, sheetAt = [0, 0], sheetAge = 9, wisps = [], rainD = [], t = 0, cam = { x: 0, y: 0, z: 0 }, kick = { x: 0, y: 0 }, trail = [], bits = [], flash = 0, bolt = [0, 0], dawn = 0, st = 0, lit = 0, pulse = 0, call = 0, light = .7, gone = 0, eyeLid = 0;
+  let flow = 0, sheet = 0, sheetT = 5, sheetAt = [0, 0], sheetAge = 9, wisps = [], rainD = [], t = 0, cam = { x: 0, y: 0, z: 0 }, kick = { x: 0, y: 0 }, trail = [], bits = [], flash = 0, bolt = [0, 0], dawn = 0, st = 0, lit = 0, pulse = 0, call = 0, light = .7, gone = 0, eyeLid = 0, quiet = 0, dark = 0, hope = 0, calfUp = 0, calfHit = 0, calfAt = [0, CALF_Y];
   const glow = (img, px, py, r, a) => { if (a <= .004) return; x.globalAlpha = Math.min(1, a); x.drawImage(img, px - r, py - r, r * 2, r * 2); };
   const spine = u => { const k = u * u; return [270 - u * 540, Math.sin(t * 1.15 - u * 2.6) * (5 + 34 * k)]; };
 
@@ -125,9 +129,11 @@ export function makeView(skyCv, cv) {
     x.globalAlpha = 1; x.fillStyle = g; x.beginPath(); L.forEach((q, i) => i ? x.lineTo(...q) : x.moveTo(...q)); for (let i = n - 1; i >= 0; i--) x.lineTo(...R[i]); x.closePath(); x.fill();
   }
   return {
-    reset() { trail = []; bits = []; flash = 0; dawn = 0; lit = 0; gone = 0; eyeLid = 0; },
+    reset() { trail = []; bits = []; flash = 0; dawn = 0; lit = 0; gone = 0; eyeLid = 0; hope = 0; calfUp = 0; calfHit = 0; calfAt = [0, CALF_Y]; },
     event(e, s) {
       if (e.k === 'mote') { for (let i = 0; i < (e.big ? 14 : 5); i++) { const a = Math.random() * TAU, v = 40 + Math.random() * 130; bits.push({ x: e.x, y: e.y, vx: Math.cos(a) * v + s.v.x * .4, vy: Math.sin(a) * v + s.v.y * .4, l: .5 + Math.random() * .3, a: 0 }); } }
+      if (e.k === 'star') for (let i = 0; i < 16; i++) { const a = i / 16 * TAU; bits.push({ x: e.x, y: e.y, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, l: .8, a: 0 }); }
+      if (e.k === 'shield') { calfHit = 1; for (let i = 0; i < 40; i++) { const a = Math.random() * TAU, v = 80 + Math.random() * 300; bits.push({ x: s.p.x, y: s.p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, a: 0 }); } }
       if (e.k === 'give') { pulse = .001; for (let i = 0; i < Math.min(26, 6 + e.value); i++) bits.push({ x: s.p.x, y: s.p.y, vx: (Math.random() - .5) * 240, vy: (Math.random() - .5) * 240, l: 1.1, a: 0, home: 1 }); }
       if (e.k === 'strike') { flash = 1; bolt = [e.x, e.y]; if (e.on) { kick.x = s.v.x * .05; kick.y = s.v.y * .05; for (let i = 0; i < 26; i++) { const a = Math.random() * TAU, v = 100 + Math.random() * 380; bits.push({ x: s.p.x, y: s.p.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: .9, a: 0 }); } } }
       if (e.k === 'fling') { kick.x = -s.v.x * .022; kick.y = -s.v.y * .022; }
@@ -138,6 +144,8 @@ export function makeView(skyCv, cv) {
       eyeLid += ((lit * .85 + (s.mode === 'dawn' ? .5 : 0)) - eyeLid) * ease(.8); if (pulse) { pulse += dt * .75; if (pulse > 1.2) pulse = 0; }
       dawn += ((s.mode === 'dawn' ? 1 : clamp((s.t - 226) / 40, 0, .3)) - dawn) * ease(.55); if (s.mode === 'lost') gone += dt;
       // Camera: sits near the whale in shelter, chases and widens when you let go.
+      const pl = o.phase === 'title' ? 0 : s.place; quiet += ((pl === 2 ? 1 : 0) - quiet) * ease(.7); dark += ((pl === 3 && s.mode !== 'dawn' ? 1 : 0) - dark) * ease(.5);
+      hope += ((o.phase === 'title' ? .3 : .16 + .84 * (s.t / C.DUR) ** 2.4) - hope) * ease(1.2); calfHit *= Math.exp(-dt * 2);
       flow += dt * (.045 + st * .16);
       // Distant sheet lightning: slow swells, never closer than 2.6 s apart, off for reduced motion.
       sheetT -= dt; sheetAge += dt; if (sheetT <= 0 && st > .25 && !calm) { sheetT = 2.6 + Math.random() * (7 - st * 4); sheetAge = 0; sheetAt = [cam.x + (Math.random() - .5) * 1100, cam.y - 150 - Math.random() * 500]; o.thunder?.(st); }
@@ -148,7 +156,7 @@ export function makeView(skyCv, cv) {
       const hx = W / 2 / cam.z - 70 / cam.z * .8, hy = H / 2 / cam.z - 70 / cam.z * .8; if (!end) { cam.x = clamp(cam.x, p.x - hx, p.x + hx); cam.y = clamp(cam.y, p.y - hy, p.y + hy); }
       kick.x *= Math.exp(-dt * 9); kick.y *= Math.exp(-dt * 9); const kk = calm ? 0 : 1, cx = cam.x + kick.x * kk, cy = cam.y + kick.y * kk, z = cam.z;
       const spark = s.mode === 'lost' ? Math.max(0, 1 - gone) * .25 : .3 + light * .9;
-      sky?.({ res: [skyCv.width, skyCv.height], cam: [cx, cy], spark: [p.x, p.y], bolt, sheetAt, sheet, flow, px: W / skyCv.width / z, t, storm: st, dawn, light: spark, flash, wake: lit * (.8 + call * .5), calm: calm ? 1 : 0 });
+      sky?.({ res: [skyCv.width, skyCv.height], cam: [cx, cy], spark: [p.x, p.y], bolt, sheetAt, sheet, flow, px: W / skyCv.width / z, t, storm: st, dawn, light: spark, flash, wake: lit * (.8 + call * .5), calm: calm ? 1 : 0, quiet, dark, hope });
       x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, cv.width, cv.height);
       if (!sky) { const g = x.createLinearGradient(0, 0, 0, cv.height), c = (a, b) => `rgb(${a.map((v, i) => mix(v, b[i], dawn) | 0)})`; g.addColorStop(0, c([9, 25, 34], [58, 84, 124])); g.addColorStop(1, c([4, 10, 17], [246, 150, 90])); x.fillStyle = g; x.fillRect(0, 0, cv.width, cv.height); } x.setTransform(D * z, 0, 0, D * z, D * (W / 2 - cx * z), D * (H / 2 - cy * z));
 
@@ -157,7 +165,20 @@ export function makeView(skyCv, cv) {
       // The spark's light falls on the whale's side.
       if (d < 480) glow(WARM, p.x * .86, p.y * .8, 150, .20 * spark * (1 - d / 480));
 
-      for (const q of s.motes) { const a = clamp(q.age / .5, 0, 1) * clamp((15 - q.age) / 2, 0, 1), tw = 1 + .16 * Math.sin(t * 3 + q.ph), y = q.y + Math.sin(t * 1.3 + q.ph) * 4; if (end) break;
+      // The calf: stars first, then something alive.
+      const join = (pts, a, w) => { x.strokeStyle = '#bfe6ff'; x.lineWidth = w; x.globalAlpha = a; x.beginPath(); pts.forEach((q, i) => i ? x.lineTo(...q) : x.moveTo(...q)); x.closePath(); x.stroke(); };
+      if (!s.calf) for (const q of s.stars) {
+        const nx = s.stars[(q.i + 1) % s.stars.length], y = q.y + Math.sin(t * .7 + q.i) * 3, tw = 1 + .18 * Math.sin(t * 2.2 + q.i * 2); if (end) break;
+        if (q.lit && nx.lit) { x.globalAlpha = .75; x.strokeStyle = '#cfeaff'; x.lineWidth = 2; x.beginPath(); x.moveTo(q.x, q.y); x.lineTo(nx.x, nx.y); x.stroke(); }
+        glow(COLD, q.x, y, (q.lit ? 46 : 30) * tw, q.lit ? 1 : .85); if (!q.lit) { x.globalAlpha = .3 + .2 * Math.sin(t * 2.2 + q.i); x.strokeStyle = '#d8ecff'; x.lineWidth = 1.3; x.beginPath(); x.arc(q.x, y, 30 + 4 * Math.sin(t * 1.6 + q.i), 0, TAU); x.stroke(); }
+      } else {
+        calfUp += (1 - calfUp) * ease(.55); const gx = -40 + Math.sin(t * .37) * 60, gy = s.whaleY - 255 + Math.sin(t * .6) * 16; calfAt[0] += (gx - calfAt[0]) * ease(.8) * calfUp; calfAt[1] += (gy - calfAt[1]) * ease(.8) * calfUp;
+        const sc = mix(1, .5, calfUp), pts = CALF.map(([a, b]) => [calfAt[0] + a * sc, calfAt[1] + b * sc + Math.sin(t * 2 + a * .011) * (210 - a) * .055 * calfUp]), on = s.calf.shield ? 1 : .45;
+        x.globalAlpha = (.10 + calfHit * .5) * on; x.fillStyle = '#9fd4ff'; x.beginPath(); pts.forEach((q, i) => i ? x.lineTo(...q) : x.moveTo(...q)); x.closePath(); x.fill(); join(pts, (.7 + calfHit * .3) * on, 2 + calfHit * 4); pts.forEach(q => glow(COLD, ...q, 24 + calfHit * 30, .9 * on)); glow(WARM, mix(pts[0][0], pts[1][0], .45), pts[0][1] - 8 * sc, 13, .9);
+      }
+      // In the last dark, only what is near your own light can be seen. Lightning shows the rest.
+      const seen = (q, big) => mix(1, clamp(1.25 - Math.hypot(q.x - p.x, q.y - p.y) / 400 + flash * 1.2, big ? .3 : .07, 1), dark);
+      for (const q of s.motes) { const a = clamp(q.age / .5, 0, 1) * clamp((15 - q.age) / 2, 0, 1) * seen(q, q.big), tw = 1 + .16 * Math.sin(t * 3 + q.ph), y = q.y + Math.sin(t * 1.3 + q.ph) * 4; if (end) break;
         glow(WARM, q.x, y, (q.big ? 52 : 23) * tw, a * .95); if (q.big) { x.globalAlpha = a * .5; x.strokeStyle = '#ffd591'; x.lineWidth = 1.5; x.beginPath(); x.arc(q.x, y, 24 + 3 * Math.sin(t * 2 + q.ph), 0, TAU); x.stroke(); } }
 
       for (const q of s.strikes) {
@@ -180,7 +201,7 @@ export function makeView(skyCv, cv) {
       while (wisps.length < 11) wisps.push({ x: Math.random() * 2 - .5, y: Math.random(), r: .28 + Math.random() * .4, v: .16 + Math.random() * .3 });
       if (fog > .02) for (const q of wisps) { q.x -= q.v * dt * (.35 + st * 1.5) + (cam.vx || 0) * dt * .0011; q.y -= (cam.vy || 0) * dt * .0009; if (q.x < -.7) { q.x = 1.6; q.y = Math.random(); } if (q.x > 1.9) q.x = -.6; if (q.y < -.4) q.y += 1.8; if (q.y > 1.4) q.y -= 1.8; const r = q.r * Math.max(W, H) * .55; x.globalAlpha = fog * .34; x.drawImage(MIST, q.x * W - r * 1.7, q.y * H - r * .5, r * 3.4, r); }
       cam.vx = s.v.x; cam.vy = s.v.y;
-      const rain = st * (s.tucked ? .4 : 1) * (1 - dawn);
+      const rain = st * (s.tucked ? .4 : 1) * (1 - .75 * dark) * (1 - dawn);
       if (rain > .05) { while (rainD.length < 170) rainD.push([Math.random(), Math.random(), .55 + Math.random() * .75]);
         const slant = .3 + st * .75, HH = H + 120, WW = W + 120; x.strokeStyle = '#b9dbe2'; x.lineCap = 'butt';
         for (const near of [0, 1]) { x.globalAlpha = (near ? .3 : .15) * (.4 + rain * .6); x.lineWidth = near ? 1.5 : .9; x.beginPath(); for (let i = near; i < rainD.length * rain; i += 2) { const q = rainD[i], v = q[2] * (near ? 1500 : 950), l = v * .024; const yy = (((q[1] * HH + t * v - cy * z * .7) % HH) + HH) % HH - 60, xx = (((q[0] * WW - t * v * slant - cx * z * .7) % WW) + WW) % WW - 60; x.moveTo(xx, yy); x.lineTo(xx + l * slant, yy - l); } x.stroke(); } }

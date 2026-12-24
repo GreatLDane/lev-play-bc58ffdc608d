@@ -6,8 +6,15 @@ export const C = {
   FADE_SAFE: 0.027, FADE_OUT: 0.02, FADE_FAR: 0.05, MOTE_LIGHT: 0.036, HIT: 0.34,
   WARN: 1.15, STRIKE_R: 105, WAKE_FULL: 300,
 };
+// Hiding costs more the closer you are to morning.
+const SAFE = [1, 1.15, .8, 1.5];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const CURVE = [[0, 0], [18, .12], [70, .4], [118, .72], [127, .7], [131, 0], [150, 0], [160, .6], [195, 1], [222, .9], [238, .1], [999, 0]];
+// Four places on the way to morning. Each looks, sounds and plays differently.
+export const PLACES = [{ at: 0, name: 'the open sky' }, { at: 52, name: 'the storm' }, { at: 124, name: 'the quiet' }, { at: 160, name: 'the last dark' }];
+export const placeAt = t => t < 52 ? 0 : t < 124 ? 1 : t < 160 ? 2 : 3;
+const CURVE = [[0, 0], [50, 0], [58, .4], [96, .78], [119, .7], [124, 0], [160, 0], [168, .5], [205, .85], [226, .75], [238, .1], [999, 0]];
+// Seven still stars. Joined up, they are a calf.
+export const CALF = [[210, 5], [110, -70], [-30, -75], [-140, -15], [-225, -70], [-215, 45], [-20, 70]], CALF_Y = -440;
 export function storm(t) {
   for (let i = 1; i < CURVE.length; i++) if (t < CURVE[i][0]) {
     const [a, x] = CURVE[i - 1], [b, y] = CURVE[i];
@@ -15,7 +22,7 @@ export function storm(t) {
   }
   return 0;
 }
-export const inEye = t => t > 129 && t < 152;
+export const inEye = t => placeAt(t) === 2;
 
 export function create(seed = 1) {
   let a = seed >>> 0;
@@ -23,7 +30,7 @@ export function create(seed = 1) {
   return {
     rnd, t: 0, mode: 'play', p: { x: -C.ORBIT_A, y: 0 }, v: { x: 0, y: -200 }, whaleY: 0,
     orbit: { ux: 1, uy: 0, wx: 0, wy: -1, join: false }, dir: 1, tucked: true, light: .75, out: 0, dist: 0,
-    chain: 0, carried: 0, phrase: [], wake: 0, motes: [], strikes: [], nextStrike: 3, nextStream: 0, ev: [], hits: 0, got: 0,
+    chain: 0, carried: 0, phrase: [], wake: 0, motes: [], strikes: [], nextStrike: 3, nextStream: 0, ev: [], hits: 0, got: 0, place: 0, stars: [], calf: null,
   };
 }
 
@@ -34,7 +41,7 @@ export function launch(s) {
 }
 
 function stream(s) {
-  const r = s.rnd, far = r() < .2 + storm(s.t) * .4;
+  const r = s.rnd, far = r() < (s.place === 3 ? .75 : s.place === 1 ? .45 : .2);
   const side = r() < .5 ? -1 : 1, n = 5 + Math.floor(r() * 4);
   let x = -150 + r() * 850, y = side * (far ? 520 + r() * 260 : 260 + r() * 210);
   let a = r() * Math.PI * 2; const bend = (r() - .5) * .5;
@@ -50,6 +57,12 @@ export function step(s, hold) {
   if (s.mode !== 'play') return;
   const dt = C.STEP, r = s.rnd, I = storm(s.t);
   s.t += dt;
+  const here = placeAt(s.t);
+  if (here !== s.place) {
+    s.place = here; s.ev.push({ k: 'place', n: here });
+    if (here === 2) { s.stars = CALF.map(([x, y], i) => ({ x, y: y + CALF_Y, lit: false, i })); s.strikes = []; }
+    if (here === 3) s.stars = [];
+  }
   s.whaleY = Math.sin(s.t * .55) * 16;
   const p = s.p, v = s.v, ry = p.y - s.whaleY;
   s.dist = Math.hypot(p.x, ry);
@@ -102,7 +115,12 @@ export function step(s, hold) {
     }
     p.x += v.x * dt; p.y += v.y * dt;
     s.light -= (C.FADE_OUT + C.FADE_FAR * clamp((s.dist - 380) / 700, 0, 2.5)) * dt;
-  } else s.light -= C.FADE_SAFE * dt;
+  } else s.light -= C.FADE_SAFE * SAFE[s.place] * dt;
+
+  for (const q of s.stars) if (!q.lit && !s.tucked && Math.hypot(p.x - q.x, p.y - q.y) < 62) {
+    q.lit = true; s.light = Math.min(1, s.light + .07); const n = s.stars.filter(k => k.lit).length; s.ev.push({ k: 'star', x: q.x, y: q.y, n });
+    if (n === s.stars.length && !s.calf) { s.calf = { shield: true, born: s.t }; s.wake = Math.min(1, s.wake + .15); s.ev.push({ k: 'calf' }); }
+  }
 
   // Motes
   s.nextStream -= dt;
@@ -132,7 +150,8 @@ export function step(s, hold) {
     if (!q.hit && q.age >= C.WARN) {
       q.hit = true; const d = Math.hypot(p.x - q.x, p.y - q.y), on = d < C.STRIKE_R - 6 && !s.tucked;
       s.ev.push({ k: 'strike', x: q.x, y: q.y, on, near: !on && d < C.STRIKE_R + 70 });
-      if (on) {
+      if (on && s.calf?.shield) { s.calf.shield = false; s.ev.push({ k: 'shield', x: q.x, y: q.y }); }
+      else if (on) {
         s.light -= C.HIT; s.hits++; s.carried = 0; s.chain = 0; s.phrase = [];
         const f = 420 / (d || 1); v.x += (p.x - q.x) * f; v.y += (p.y - q.y) * f;
       }
