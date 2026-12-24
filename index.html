@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Leviathan</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#050b12">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#050b12;touch-action:none;overscroll-behavior:none;
+ -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.word{position:fixed;left:0;right:0;text-align:center;pointer-events:none;color:#ffe2b0;opacity:0;transition:opacity 1.1s;
+ font-family:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;text-shadow:0 0 22px #ffb45a88,0 1px 5px #000c}
+.word.on{opacity:1}
+#title{top:17%;font-size:min(9.2vw,60px);letter-spacing:.3em;text-indent:.3em;font-weight:400}
+#sub{bottom:15%;font-size:21px;letter-spacing:.1em;padding:0 24px;line-height:1.5}
+</style></head><body>
+<canvas id="sky"></canvas><canvas id="life"></canvas>
+<div id="title" class="word on">LEVIATHAN</div><div id="sub" class="word on">touch to begin</div>
+<script type="module" src="main.js"></script>
+</body></html>
