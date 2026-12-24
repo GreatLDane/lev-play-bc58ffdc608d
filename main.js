@@ -9,7 +9,7 @@ const say = t => { if (t) sub.textContent = t; sub.classList.toggle('on', !!t); 
 
 function begin() {
   s = create((Math.random() * 1e9) | 0); phase = 'play'; since = 0; acc = 0; view.reset(); sound.reset();
-  title.classList.remove('on'); say(learned ? '' : 'hold to stay close');
+  title.classList.remove('on'); $('by').classList.remove('on'); say(learned ? '' : 'hold to stay close');
 }
 function down() {
   sound.wake(); hold = true;
