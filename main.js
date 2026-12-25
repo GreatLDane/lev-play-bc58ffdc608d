@@ -1,4 +1,4 @@
-import { create, step, C, PLACES, storm, inEye } from './sim.js';
+import { create, edge, EDGE, step, C, PLACES, storm, inEye } from './sim.js';
 import { makeView } from './render.js';
 import { makeSound } from './audio.js';
 
@@ -12,7 +12,7 @@ const save = () => { try { localStorage.leviathanStory = JSON.stringify(story); 
 const NTH = ['', 'first', 'second', 'third'];
 const suns = (up, rising) => `<span class="suns">${[1, 2, 3].map(i => `<i class="${i <= up ? 'up' : ''}${i === rising ? ' now' : ''}"></i>`).join('')}</span>`;
 
-let s = create(1, story.night), phase = 'title', hold = false, acc = 0, last = 0, since = 0, paused = false, learned = story.night > 1 ? 1 : 0, clock = 0, started = false, next = null, asked = false;
+let s = create(1, story.night), phase = 'title', hold = false, acc = 0, last = 0, since = 0, paused = false, learned = story.night > 1 ? 1 : 0, clock = 0, started = false, next = null, asked = '', revisit = false;
 const say = t => { if (t) $('sub').innerHTML = t; on('sub', !!t); };
 
 // One banner at a time, in order.
@@ -39,17 +39,30 @@ const tell = (k, t) => { if (learned && once(k)) { say(t); tellT = 3.4; } };
 const nearness = t => t < 60 ? 'the night was young' : t < 115 ? 'not yet halfway to morning' : t < 150 ? 'halfway to morning' : t < 205 ? 'morning was close' : 'morning was moments away';
 
 function setTitle() {
+  $('edge').style.display = story.done ? 'block' : 'none';
   const n = story.night; if (n < 2) { $('goal').innerHTML = 'carry the light to morning'; $('anew').style.display = 'none'; return; }
   $('goal').innerHTML = `the ${NTH[n]} night${suns(n - 1)}`; $('sub').textContent = 'touch to go on'; $('anew').style.display = 'block'; on('by', false);
 }
 setTitle();
 $('anew').onclick = () => { story = { ...story, night: 1, falls: 0 }; save(); s = create(1, 1); view.reset(); setTitle(); on('by', true); $('sub').textContent = 'touch to begin'; };
-for (const k of ['pointerdown', 'pointerup']) $('anew').addEventListener(k, e => e.stopPropagation());
+$('edge').onclick = () => { sound.wake(); toEdge(true); };
+for (const b of ['anew', 'edge']) for (const k of ['pointerdown', 'pointerup']) $(b).addEventListener(k, e => e.stopPropagation());
 
 // `from` is the light as it stood in the last morning. Then the same sky darkens again: nothing restarts.
 function begin(from = null) {
-  s = create((Math.random() * 1e9) | 0, story.night, from); phase = 'play'; since = 0; acc = 0; started = false; asked = false; if (!from) view.reset(); sound.reset();
-  on('title', false); on('by', false); on('goal', false); $('anew').style.display = 'none'; arrive(0); say(learned ? 'hold when you are ready' : 'hold to stay close');
+  s = create((Math.random() * 1e9) | 0, story.night, from); phase = 'play'; since = 0; acc = 0; started = false; asked = ''; revisit = false; if (!from) view.reset(); sound.reset();
+  on('title', false); on('by', false); on('goal', false); $('anew').style.display = $('edge').style.display = 'none'; arrive(0); say(learned ? 'hold when you are ready' : 'hold to stay close');
+}
+// Back to the choice itself. A visit from the title leaves the saved story alone.
+function toEdge(visit) {
+  begin(); s = edge((Math.random() * 1e9) | 0); revisit = visit; started = true; learned = 1; hold = false; hush(); say('');
+}
+// The words follow what you are doing, and always name the other way.
+const ASKS = { ask: 'hold, and stay with her<br>let go, and fly into morning', stay: 'staying with her<br><small>let go to turn toward morning</small>', leave: 'leaving for morning<br><small>hold to turn back to her</small>' };
+function asking() {
+  learned = 1; // the beginner's hints must never speak over this
+  const k = s.ct < EDGE.ASK ? '' : s.ct < EDGE.OPEN || !s.armed ? 'ask' : hold ? 'stay' : 'leave';
+  if (k === asked) return; if (!asked) { hush(); put('the edge of morning', '', 1e9); } asked = k; say(ASKS[k]);
 }
 function end(place, text, wait) { phase = 'end'; hush(); say(''); const run = s; setTimeout(() => { if (phase !== 'end' || s !== run) return; if (place) { put(...place, 1e9); } say(text); }, wait); }
 
@@ -66,7 +79,7 @@ addEventListener('touchmove', e => e.preventDefault(), { passive: false });
 addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat) { e.preventDefault(); down(); } });
 addEventListener('keyup', e => { if (e.code === 'Space') up(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { sound.sleep(); if (phase === 'play') { paused = true; hold = false; if (s.mode === 'choice') s.held = 0; say('hold to go on'); } } else sound.wake();
+  if (document.hidden) { sound.sleep(); if (phase === 'play') { paused = true; hold = false; asked = asked && 'paused'; say('hold to go on'); } } else sound.wake();
 });
 
 function happened(e) {
@@ -82,7 +95,7 @@ function happened(e) {
   if (e.k === 'fling' && !learned && s.mode === 'play') say('hold to come home');
   if (e.k === 'tuck' && !learned) { learned = 1; say(''); }
   if (e.k === 'lost') {
-    since = -1.6; next = () => begin(); const n = s.night;
+    since = -1.6; const n = s.night, visit = revisit; next = () => n > 3 ? toEdge(visit) : begin();
     if (n > 3) { end(null, 'the long night rests<br>she is still here<br><br>touch to return to the edge of morning', 1200); return; }
     story.falls++; save(); end(null, `the night kept you in ${PLACES[s.place].name}<br>${nearness(s.t)}<br><br>${n > 1 ? `touch to try the ${NTH[n]} night again` : 'touch to try again'}`, 1200);
   }
@@ -91,10 +104,10 @@ function happened(e) {
     end([`the ${NTH[n]} morning`, (n === 1 ? 'her eye opens, and finds you' : s.lost?.found ? 'now you know what the storm took' : 'there was another song in the dark') + suns(n, n)], `touch, and night falls again`, 3000);
   }
   if (e.k === 'choice') { hush(); say(''); put('she is awake', '', 3.6); }
-  if (e.k === 'stay') { hush(); say(''); put('the night goes on', 'the two of you, as long as you like', 6); }
+  if (e.k === 'stay') { hush(); say(''); asked = ''; if (!story.done) { story.done = 1; save(); } put('the night goes on', 'the two of you, as long as you like', 6); queue.push(['morning will wait', 'you could have flown into it', 5]); }
   if (e.k === 'free') {
-    story = { night: 1, falls: 0, told: story.told, done: 1 }; save(); since = -13; next = () => { s = create(1, 1); phase = 'title'; view.reset(); hush(); setTitle(); on('title', true); on('goal', true); on('by', true); say('touch to begin'); };
-    end(['morning', suns(3, 3)], '', 4500); const run = s; setTimeout(() => { if (s === run && phase === 'end') { say('the night is over'); on('by', true); } }, 9500);
+    story = revisit ? { ...story, done: 1 } : { night: 1, falls: 0, told: story.told, done: 1 }; save(); since = -13; next = () => { s = create(1, story.night); phase = 'title'; view.reset(); hush(); setTitle(); on('title', true); on('goal', true); on('by', story.night < 2); say(story.night < 2 ? 'touch to begin' : 'touch to go on'); };
+    end(['morning', suns(3, 3)], '', 4500); const run = s; setTimeout(() => { if (s === run && phase === 'end') { say('the night is over<br><small>she would have let you stay</small>'); on('by', true); } }, 9500);
   }
 }
 
@@ -110,7 +123,7 @@ function frame(ms) {
     while (acc >= C.STEP) { step(s, h); acc -= C.STEP; }
     const now = s.ev; s.ev = [];
     for (const e of now) { if (e.k === 'lost') e.falls = story.falls; view.event(e, s); if (phase !== 'title') { sound.event(e, s); happened(e); } }
-    if (s.mode === 'choice' && !asked && s.ct > 4.5) { asked = true; hush(); put('the edge of morning', '', 1e9); say('hold, and stay with her<br>let go, and morning comes'); }
+    if (s.mode === 'choice') asking();
     if (tellT > 0 && (tellT -= dt) <= 0 && phase === 'play' && !asked) say('');
     if (placeT > 0 && placeT < 1e8 && (placeT -= dt) <= 0) { on('place', false); if (queue.length) setTimeout(() => phase === 'play' && placeT <= 0 && queue.length && put(...queue.shift()), 900); }
     if (phase === 'play' && started && !learned && s.tucked && s.t > 2.2) say('let go');

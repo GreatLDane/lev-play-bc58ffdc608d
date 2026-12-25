@@ -35,7 +35,7 @@ export function create(seed = 1, night = 1, from = null) {
   let a = seed >>> 0;
   const rnd = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const s = {
-    rnd, night, sway: from ? from.sway : 0, lost: null, form: null, ct: 0, held: 0, next: 0, t: 0, mode: 'play', p: { x: -C.ORBIT_A, y: 0 }, v: { x: 0, y: -200 }, whaleY: 0,
+    rnd, night, sway: from ? from.sway : 0, lost: null, form: null, ct: 0, held: 0, armed: false, lean: 0, next: 0, t: 0, mode: 'play', p: { x: -C.ORBIT_A, y: 0 }, v: { x: 0, y: -200 }, whaleY: 0,
     orbit: { ux: 1, uy: 0, wx: 0, wy: -1, join: false }, dir: 1, tucked: true, light: .75, out: 0, dist: 0,
     chain: 0, carried: 0, phrase: [], wake: 0, motes: [], strikes: [], nextStrike: 3, nextStream: 0, ev: [], hits: 0, got: 0, place: 0, nextEcho: 0, stars: [], calf: null, stage: 0, surge: 0, song: 9, nextSong: 2,
   };
@@ -106,11 +106,26 @@ function home(s, dt) {
 function after(s, hold) {
   const dt = C.STEP, p = s.p, v = s.v; s.sway += dt; s.whaleY = Math.sin(s.sway * .55) * 16; s.dist = Math.hypot(p.x, p.y - s.whaleY); s.homing = false; s.ct += dt;
   if (s.mode === 'free') { const go = 95 + s.ct * 14; v.x += (go - v.x) * 1.1 * dt; v.y += (-30 - v.y) * .9 * dt; p.x += v.x * dt; p.y += v.y * dt; return; }
-  home(s, dt); if (!s.tucked) { p.x += v.x * dt; p.y += v.y * dt; }
-  if (s.mode !== 'choice' || s.ct < 4.5) return;
-  if (hold) { s.held += dt; if (s.held > 8) { s.mode = 'play'; s.night = 4; s.t = 53; s.place = 1; s.nextStrike = 6; s.light = 1; s.ev.push({ k: 'stay' }); } }
-  else if (s.held > .6) { const l = launch(s); s.mode = 'free'; s.tucked = false; s.ct = 0; v.x = l.x * 330; v.y = l.y * 330; s.ev.push({ k: 'free' }); }
-  else s.held = 0;
+  if (s.mode === 'dawn') { home(s, dt); if (!s.tucked) { p.x += v.x * dt; p.y += v.y * dt; } return; }
+  // The choice is a lean, -1 (morning) to 1 (stay). Neither side is a reflex: each takes about six seconds,
+  // turning back is quicker, and nothing moves until the words have been up a while and you have held once.
+  const { ASK, OPEN, LEAN, BACK } = EDGE;
+  if (s.ct > ASK && !s.armed) { s.held = hold ? s.held + dt : 0; s.armed = s.held > .6; }
+  if (hold || !s.armed) { s.homing = hold && !s.tucked; home(s, dt); if (!s.tucked) { p.x += v.x * dt; p.y += v.y * dt; } }
+  else {
+    if (s.tucked) { s.tucked = false; s.ev.push({ k: 'fling' }); }
+    const u = Math.max(0, -s.lean); s.out += dt; v.x += (45 + 60 * u - v.x) * .9 * dt; v.y += (-18 - v.y) * .9 * dt; p.x += v.x * dt; p.y += v.y * dt;
+  }
+  if (s.ct < OPEN || !s.armed) return;
+  const way = hold ? 1 : -1; s.lean += way * dt * (s.lean * way < 0 ? BACK : LEAN);
+  if (s.lean >= 1) { s.mode = 'play'; s.night = 4; s.t = 53; s.place = 1; s.nextStrike = 6; s.light = 1; s.lean = 0; s.ev.push({ k: 'stay' }); }
+  else if (s.lean <= -1) { s.mode = 'free'; s.ct = 0; s.ev.push({ k: 'free' }); }
+}
+export const EDGE = { ASK: 4.5, OPEN: 7, LEAN: 1 / 6, BACK: 1 / 2.5 };
+
+// Straight to the last choice, for someone who has already reached it once.
+export function edge(seed) {
+  const s = create(seed, 3); s.t = C.DUR - .01; s.place = 3; s.wake = 1; s.stage = 3; s.form = { shield: true }; return s;
 }
 
 export function step(s, hold) {
@@ -213,7 +228,7 @@ export function step(s, hold) {
   if (s.light <= 0) { s.light = 0; s.mode = 'lost'; s.strikes = []; s.ev.push({ k: 'lost' }); }
   else if (s.t >= C.DUR && s.night < 4) {
     s.wake = Math.min(1, s.wake + s.carried / C.WAKE_FULL); s.carried = 0; s.strikes = []; s.motes = []; s.ct = 0; s.surge = 0; s.light = Math.max(s.light, .8);
-    if (s.night === 3) { s.mode = 'choice'; s.held = 0; s.wake = 1; if (!s.form) { s.form = { shield: true }; s.ev.push({ k: 'form' }); } } else s.mode = 'dawn';
+    if (s.night === 3) { s.mode = 'choice'; s.held = 0; s.armed = false; s.lean = 0; s.wake = 1; s.stage = 3; if (!s.form) { s.form = { shield: true }; s.ev.push({ k: 'form' }); } } else s.mode = 'dawn';
     s.ev.push({ k: s.mode });
   }
 }

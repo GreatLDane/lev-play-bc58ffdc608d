@@ -75,7 +75,7 @@ export function makeView(skyCv, cv) {
     const N = 44, up = [], dn = [];
     for (let i = 0; i <= N; i++) { const u = i / N, [a, b] = spine(u); up.push([a, b - prof(TOP, u)]); dn.push([a, b + prof(BOT, u)]); }
     const day = dawn, tone = (r, g, b, R, G, B, a = 1) => `rgba(${mix(r, R, day) | 0},${mix(g, G, day) | 0},${mix(b, B, day) | 0},${a})`;
-    x.save(); x.translate(0, y0);
+    x.save(); x.globalAlpha = 1; x.translate(0, y0);
     const fin = (u, len, sway, dark) => {
       const [a, b] = spine(u); x.save(); x.translate(a, b + (dark ? 34 : 46)); x.rotate(.98 + sway); x.beginPath(); x.moveTo(20, -20);
       x.bezierCurveTo(48, 14, 36, len * .6, 3, len); x.bezierCurveTo(-8, len * .98, -13, len * .8, -16, len * .6); x.bezierCurveTo(-20, len * .36, -24, len * .2, -20, 2); x.bezierCurveTo(-16, -22, 6, -34, 20, -20); x.closePath();
@@ -160,10 +160,10 @@ export function makeView(skyCv, cv) {
       t += dt; const p = s.p, m = Math.min(W, H), end = o.phase === 'end', ease = r => 1 - Math.exp(-r * dt);
       st += (o.storm - st) * ease(.9); lit += (s.wake - lit) * ease(1.6); light += (s.light - light) * ease(6); flash *= Math.exp(-dt * 6.5); call += (o.voice - call) * ease(1.6);
       eyeLid += ((lit * .85 + (s.mode === 'dawn' ? .6 : s.mode === 'choice' || s.mode === 'free' ? .9 : 0)) - eyeLid) * ease(.8); if (pulse) { pulse += dt * .75; if (pulse > 1.2) pulse = 0; }
-      dawn += ((s.mode === 'dawn' || s.mode === 'free' ? 1 : s.mode === 'choice' ? .34 : s.night > 3 ? 0 : clamp((s.t - 226) / 40, 0, .3)) - dawn) * ease(.55); if (s.mode === 'lost') gone += dt;
+      dawn += ((s.mode === 'dawn' || s.mode === 'free' ? 1 : s.mode === 'choice' ? .34 - .3 * Math.max(0, s.lean) + .5 * Math.max(0, -s.lean) : s.night > 3 ? 0 : clamp((s.t - 226) / 40, 0, .3)) - dawn) * ease(s.mode === 'choice' ? 1.4 : .55); if (s.mode === 'lost') gone += dt;
       // Camera: sits near the whale in shelter, chases and widens when you let go.
-      const pl = o.phase === 'title' ? 0 : s.place; quiet += ((pl === 2 ? 1 : 0) - quiet) * ease(.7); dark += ((pl === 3 && s.mode === 'play' ? 1 : 0) - dark) * ease(.5);
-      hope += ((o.phase === 'title' ? .3 : s.mode === 'choice' ? 1.15 : s.night > 3 ? .35 : .16 + .84 * (s.t / C.DUR) ** 2.4) - hope) * ease(1.2); calfHit *= Math.exp(-dt * 2); swell *= Math.exp(-dt * 4); surge += ((s.surge > 0 ? 1 : 0) - surge) * ease(6); awake += ((s.stage >= 3 ? 1 : 0) - awake) * ease(.8);
+      const pl = o.phase === 'title' ? 0 : s.place; quiet += ((pl === 2 ? 1 : 0) - quiet) * ease(.7); dark += ((pl === 3 && s.mode === 'play' ? 1 : s.mode === 'choice' ? .7 * Math.max(0, s.lean) : 0) - dark) * ease(s.mode === 'choice' ? 1.2 : .5);
+      hope += ((o.phase === 'title' ? .3 : s.mode === 'choice' ? 1.15 - .8 * Math.max(0, s.lean) : s.night > 3 ? .35 : .16 + .84 * (s.t / C.DUR) ** 2.4) - hope) * ease(1.2); calfHit *= Math.exp(-dt * 2); swell *= Math.exp(-dt * 4); surge += ((s.surge > 0 ? 1 : 0) - surge) * ease(6); awake += ((s.stage >= 3 ? 1 : 0) - awake) * ease(.8);
       flow += dt * (.045 + st * .16);
       // Distant sheet lightning: slow swells, never closer than 2.6 s apart, off for reduced motion.
       sheetT -= dt; sheetAge += dt; if (sheetT <= 0 && st > .25 && !calm) { sheetT = 2.6 + Math.random() * (7 - st * 4); sheetAge = 0; sheetAt = [cam.x + (Math.random() - .5) * 1100, cam.y - 150 - Math.random() * 500]; o.thunder?.(st); }
@@ -218,7 +218,7 @@ export function makeView(skyCv, cv) {
         if (q.found && q.age < 7) { const u = q.age / 7, al = Math.min(1, q.age * 1.4) * (1 - u), pts = CALF.map(([a, b]) => [q.x + u * 260 + a * .62, q.y - u * 120 + b * .62 + Math.sin(t * 2 + a * .011) * (210 - a) * .04]); join(pts, al, 2.5); pts.forEach(k => glow(COLD, ...k, 30, al)); glow(COLD, q.x + u * 260, q.y - u * 120, 190, al * .35); }
       }
       // Staying: her light closes around you both.
-      if (s.mode === 'choice' && s.held) glow(WARM, 0, s.whaleY, 300 + s.held * 60, clamp(s.held / 8, 0, 1) * .5);
+      if (s.mode === 'choice' && s.lean > 0) glow(WARM, 0, s.whaleY, mix(760, 430, s.lean), s.lean * .75);
       // In the last dark, only what is near your own light can be seen. Lightning shows the rest.
       const seen = (q, big) => mix(1, clamp(1.25 - Math.hypot(q.x - p.x, q.y - p.y) / 400 + flash * 1.2, Math.max(big ? .3 : .07, awake * clamp(1.5 - Math.hypot(q.x, q.y) / 900, 0, 1)), 1), dark);
       for (const q of s.motes) { const a = clamp(q.age / .5, 0, 1) * clamp((15 - q.age) / 2, 0, 1) * seen(q, q.big), tw = 1 + .16 * Math.sin(t * 3 + q.ph), y = q.y + Math.sin(t * 1.3 + q.ph) * 4; if (end) break;

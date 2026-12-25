@@ -115,9 +115,9 @@ export function makeSound() {
       ease(g.windG.gain, (o.eye ? .015 : ((s.mode === 'play' ? [.2, .4, 0, .24][s.place] : .08) + I * .75 * (s.place === 3 ? .45 : 1)) * (out ? 1 : .55)) * quiet, .3); ease(g.windF.frequency, 200 + I * 220 + sp * .22, .12);
       ease(g.whisG.gain, out * Math.min(1.1, (sp / 700) ** 2 * .9) * (o.eye ? .35 : 1), .08); ease(g.whisF.frequency, 500 + sp * 1.5, .08);
       ease(g.rainG.gain, (o.eye ? 0 : I * (s.place === 3 ? .03 : .15) + .006) * quiet, .5);
-      ease(g.bodyG.gain, (near * .09 + (s.tucked ? .05 : 0)) * (.7 + s.wake * .6), .3);
+      ease(g.bodyG.gain, (near * .09 + (s.tucked ? .05 : 0) + (s.mode === 'choice' ? Math.max(0, s.lean) * .06 : 0)) * (.7 + s.wake * .6), .3);
       ease(g.tetG.gain, play && !s.tucked && s.homing ? .035 : 0, .06); ease(g.tet.frequency, 230 + Math.max(0, 900 - s.dist) * .3, .05);
-      ease(g.darkG.gain, play && s.mode === 'play' && s.place === 3 ? .13 : 0, 1.2); ease(g.hopeG.gain, play && s.mode === 'play' ? Math.max(0, s.t / 240 - .72) * .13 : 0, 1);
+      ease(g.darkG.gain, play && s.mode === 'play' && s.place === 3 ? .13 : 0, 1.2); ease(g.hopeG.gain, !play ? 0 : s.mode === 'play' ? Math.max(0, s.t / 240 - .72) * .13 : s.mode === 'choice' ? Math.max(0, -s.lean) * .05 : 0, 1);
       ease(g.call.gain, 1 - duck * .8, .05);
       if (o.paused) return;
       nextCall -= 1 / 60;
