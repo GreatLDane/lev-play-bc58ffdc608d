@@ -4,7 +4,7 @@ export const C = {
   ORBIT_A: 305, ORBIT_B: 175, ORBIT_SPEED: 1.45, CAPTURE: 290, CATCH: 6,
   FLING: 690, DRAG: 0.8, PULL: 980, HOME_SPEED: 560, FLOW: 75,
   FADE_SAFE: 0.027, FADE_OUT: 0.034, FADE_FAR: 0.05, MOTE_LIGHT: 0.032, HIT: 0.34,
-  WARN: 1.15, STRIKE_R: 105, WAKE_FULL: 620,
+  WARN: 1.15, LEAD: .75, PAIR: .2, STRIKE_R: 105, WAKE_FULL: 620,
 };
 // What the whale does for you as it wakes. A reward should change what you can do.
 export const STAGES = [.22, .55, .9], SURGE = 2.4;
@@ -151,8 +151,11 @@ export function step(s, hold) {
   // Lightning. It only hunts sparks that are out, and never two within 0.9 s.
   s.nextStrike -= dt * (s.tucked ? .25 : 1);
   if (s.nextStrike <= 0 && s.t > 20 && I > .1 && !s.tucked) {
-    const lead = .5 + r() * .6, j = 190 - I * 70;
-    s.strikes.push({ x: p.x + v.x * lead + (r() - .5) * j * 2, y: p.y + v.y * lead + (r() - .5) * j * 2, age: 0, hit: false, seed: r() * 1e4 });
+    // It aims where you will be if you do nothing. Moving is the answer, not luck.
+    const lead = C.LEAD * (.85 + r() * .3), j = 150 - I * 90, tx = p.x + v.x * lead + (r() - .5) * j * 2, ty = p.y + v.y * lead + (r() - .5) * j * 2;
+    s.strikes.push({ x: tx, y: ty, age: 0, hit: false, seed: r() * 1e4 });
+    // In the thick of it, a second bolt sometimes guards the way home.
+    const hx = p.x * .5, hy = p.y * .5; if (I > .55 && r() < C.PAIR && s.dist > 420 && Math.hypot(hx - tx, hy - ty) > C.STRIKE_R * 1.7) s.strikes.push({ x: hx, y: hy, age: -.35, hit: false, seed: r() * 1e4 });
     s.ev.push({ k: 'warn', x: p.x, y: p.y });
     s.nextStrike = Math.max(.9, (3.4 - 1.9 * I) / (1 + s.out * .11)) * (.8 + r() * .4);
   }

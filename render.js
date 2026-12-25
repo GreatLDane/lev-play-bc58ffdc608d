@@ -67,7 +67,7 @@ export function makeView(skyCv, cv) {
   const sky = makeSky(skyCv), x = cv.getContext('2d'); let W = 0, H = 0, D = 1;
   const size = () => { W = innerWidth; H = innerHeight; D = Math.min(2, devicePixelRatio || 1); cv.width = W * D; cv.height = H * D; const q = Math.min(1, 560 / Math.max(W, H)); skyCv.width = Math.ceil(W * q); skyCv.height = Math.ceil(H * q); };
   size(); addEventListener('resize', size);
-  let flow = 0, sheet = 0, sheetT = 5, sheetAt = [0, 0], sheetAge = 9, wisps = [], rainD = [], t = 0, cam = { x: 0, y: 0, z: 0 }, kick = { x: 0, y: 0 }, trail = [], bits = [], flash = 0, bolt = [0, 0], dawn = 0, st = 0, lit = 0, pulse = 0, call = 0, light = .7, gone = 0, eyeLid = 0, quiet = 0, dark = 0, hope = 0, calfUp = 0, calfHit = 0, calfAt = [0, CALF_Y], swell = 0, surge = 0, awake = 0;
+  let flow = 0, sheet = 0, sheetT = 5, sheetAt = [0, 0], sheetAge = 9, wisps = [], rainD = [], t = 0, cam = { x: 0, y: 0, z: 0 }, kick = { x: 0, y: 0 }, trail = [], bits = [], flash = 0, bolt = [0, 0], dawn = 0, st = 0, lit = 0, pulse = 0, call = 0, light = .7, gone = 0, eyeLid = 0, quiet = 0, dark = 0, hope = 0, calfUp = 0, calfHit = 0, calfAt = [0, CALF_Y], swell = 0, surge = 0, awake = 0, had = null, gain = { from: 0, t: 0 }, loss = { from: 0, t: 0 };
   const glow = (img, px, py, r, a) => { if (a <= .004) return; x.globalAlpha = Math.min(1, a); x.drawImage(img, px - r, py - r, r * 2, r * 2); };
   const spine = u => { const k = u * u; return [270 - u * 540, Math.sin(t * 1.15 - u * 2.6) * (5 + 34 * k)]; };
 
@@ -132,7 +132,7 @@ export function makeView(skyCv, cv) {
     x.globalAlpha = 1; x.fillStyle = g; x.beginPath(); L.forEach((q, i) => i ? x.lineTo(...q) : x.moveTo(...q)); for (let i = n - 1; i >= 0; i--) x.lineTo(...R[i]); x.closePath(); x.fill();
   }
   return {
-    reset() { trail = []; bits = []; flash = 0; dawn = 0; lit = 0; gone = 0; eyeLid = 0; hope = 0; calfUp = 0; calfHit = 0; calfAt = [0, CALF_Y]; },
+    reset() { had = null; gain.t = loss.t = 0; trail = []; bits = []; flash = 0; dawn = 0; lit = 0; gone = 0; eyeLid = 0; hope = 0; calfUp = 0; calfHit = 0; calfAt = [0, CALF_Y]; },
     event(e, s) {
       if (e.k === 'mote') swell = Math.min(1, swell + (e.big ? 1 : .45));
       if (e.k === 'surge') for (let i = 0; i < 34; i++) { const a = i / 34 * TAU; bits.push({ x: e.x, y: e.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, l: .8, a: 0, g: 1 }); }
@@ -192,6 +192,7 @@ export function makeView(skyCv, cv) {
         glow(GREAT, q.x, y, 74 * tw, a); x.globalAlpha = a * .8; x.strokeStyle = '#a8ffe6'; x.lineWidth = 2; x.beginPath(); for (let i = 0; i < 8; i++) { const h = i / 8 * TAU + t * .5, r0 = 24, r1 = i % 2 ? 34 : 46; x.moveTo(q.x + Math.cos(h) * r0, y + Math.sin(h) * r0); x.lineTo(q.x + Math.cos(h) * r1 * tw, y + Math.sin(h) * r1 * tw); } x.stroke(); }
 
       for (const q of s.strikes) {
+        if (q.age < 0) continue;
         if (q.age < C.WARN) { const u = q.age / C.WARN; glow(COLD, q.x, q.y, C.STRIKE_R * 1.5, .1 + u * u * .4);
           x.globalAlpha = .35 + u * .6; x.strokeStyle = '#dfe1ff'; x.lineWidth = 2.5; x.beginPath(); x.arc(q.x, q.y, C.STRIKE_R, 0, TAU); x.stroke(); x.lineWidth = 2 + u * 3; x.beginPath(); x.arc(q.x, q.y, C.STRIKE_R * (1 + (1 - u) * 1.5), 0, TAU); x.globalAlpha = u * .6; x.stroke(); }
         else { const k = Math.exp(-(q.age - C.WARN) * 4.5); zigzag(q, k); glow(COLD, q.x, q.y, C.STRIKE_R * 1.7, k); }
@@ -202,10 +203,21 @@ export function makeView(skyCv, cv) {
       if (!end) for (let i = 0, n = Math.min(12, Math.ceil(s.carried / 2.5)); i < n; i++) { const q = trail[trail.length - 5 - i * 4]; if (q) glow(WARM, q.x + Math.sin(t * 5 + i * 2) * 6, q.y + Math.cos(t * 4 + i * 2) * 6, 12, .95); }
       if (surge > .02 && !end) { glow(GREAT, p.x, p.y, 130, surge * .7); x.globalAlpha = surge * .35; x.strokeStyle = '#a8ffe6'; x.lineWidth = 2; x.beginPath(); x.arc(p.x, p.y, 360 * (1 - (t * 1.4 % 1)), 0, TAU); x.stroke(); }
       if (s.homing && !end) { const mx = p.x * .5 - s.v.y * .12, my = (p.y + s.whaleY) * .5 + s.v.x * .12; x.globalAlpha = .4; x.strokeStyle = '#ffd9a0'; x.lineWidth = 1.6 / z * .7; x.beginPath(); x.moveTo(p.x, p.y); x.quadraticCurveTo(mx, my, clamp(p.x * .5, -200, 200), s.whaleY + clamp(p.y * .2, -36, 40)); x.stroke(); }
-      if (s.tucked && o.phase === 'play' && s.mode === 'play') { const l = launch(s); for (let i = 1; i <= 7; i++) glow(WARM, p.x + l.x * (28 + i * 21), p.y + l.y * (28 + i * 21), 8.5 - i * .6, .62 * (1 - i / 8.5)); }
+      if (s.tucked && o.phase === 'play' && s.mode === 'play') { const l = launch(s); for (let i = 1; i <= 7; i++) glow(WARM, p.x + l.x * (44 + i * 21), p.y + l.y * (44 + i * 21), 8.5 - i * .6, .62 * (1 - i / 8.5)); }
       for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.a += dt; if (b.a > b.l) { bits.splice(i, 1); continue; } if (b.home) { b.vx += (0 - b.x) * 9 * dt; b.vy += (s.whaleY - b.y) * 9 * dt; } b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - 1.5 * dt; b.vy *= 1 - 1.5 * dt; glow(b.g ? GREAT : WARM, b.x, b.y, b.g ? 16 : 10, (1 - b.a / b.l) * .9); }
       const low = light < .3 && o.phase === 'play' ? .75 + .25 * Math.sin(t * (14 - light * 25)) : 1; if (s.mode !== 'lost' || gone < 1) { glow(WARM, p.x, p.y, (44 + light * 78 + swell * 46) * low, .9 * Math.min(1, .45 + spark)); glow(WARM, p.x, p.y, 13 + light * 17 + swell * 9, 1); }
       x.globalCompositeOperation = 'source-over';
+      // The ring is exactly how much light is left. Gains shine, losses hang there a moment before they go.
+      had ??= s.light; const dl = s.light - had; had = s.light; gain.t -= dt; loss.t -= dt;
+      if (dl > .01) { if (gain.t <= 0) gain.from = s.light - dl; gain.t = 1; gain.big = dl > .05; if (loss.t > 0 && s.light > loss.from) loss.t = 0; }
+      if (dl < -.1) { loss.from = s.light - dl; loss.t = 1.5; gain.t = 0; }
+      if (o.phase === 'play' && s.mode === 'play') {
+        const R = 31 / z, arc = (a, b, c, w, al) => { if (b <= a || al <= 0) return; x.globalAlpha = Math.min(1, al); x.strokeStyle = c; x.lineWidth = w / z; x.beginPath(); x.arc(p.x, p.y, R, a * TAU - TAU / 4, b * TAU - TAU / 4); x.stroke(); };
+        const L = clamp(s.light, 0, 1), weak = L < .3, beat = weak ? .7 + .3 * Math.sin(t * 9) : 1; x.lineCap = 'butt';
+        arc(0, 1, '#03080c', 7, .5); arc(0, 1, '#ffe2b0', 1.2, .3); arc(0, L, weak ? '#ff7a4a' : '#ffe2b0', 4, .95 * beat);
+        if (gain.t > 0) arc(Math.min(gain.from, L), L, gain.big ? '#8dffe0' : '#ffffff', 4 + 5 * gain.t, gain.t * 1.6);
+        if (loss.t > 0) arc(L, Math.min(1, loss.from), '#ff3d4f', 7, loss.t * 1.5);
+      }
 
       // Screen space: rain, and a glow at the edge where the whale is.
       x.setTransform(D, 0, 0, D, 0, 0); 
