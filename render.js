@@ -67,7 +67,7 @@ export function makeView(skyCv, cv) {
   const sky = makeSky(skyCv), x = cv.getContext('2d'); let W = 0, H = 0, D = 1;
   const size = () => { W = innerWidth; H = innerHeight; D = Math.min(2, devicePixelRatio || 1); cv.width = W * D; cv.height = H * D; const q = Math.min(1, 560 / Math.max(W, H)); skyCv.width = Math.ceil(W * q); skyCv.height = Math.ceil(H * q); };
   size(); addEventListener('resize', size);
-  let flow = 0, sheet = 0, sheetT = 5, sheetAt = [0, 0], sheetAge = 9, wisps = [], rainD = [], t = 0, cam = { x: 0, y: 0, z: 0 }, kick = { x: 0, y: 0 }, trail = [], bits = [], flash = 0, bolt = [0, 0], dawn = 0, st = 0, lit = 0, pulse = 0, call = 0, light = .7, gone = 0, eyeLid = 0, quiet = 0, dark = 0, hope = 0, calfUp = 0, calfHit = 0, calfAt = [0, CALF_Y], swell = 0, surge = 0, awake = 0, had = null, gain = { from: 0, t: 0 }, loss = { from: 0, t: 0 };
+  let flow = 0, sheet = 0, sheetT = 5, sheetAt = [0, 0], sheetAge = 9, wisps = [], rainD = [], t = 0, cam = { x: 0, y: 0, z: 0 }, kick = { x: 0, y: 0 }, trail = [], bits = [], flash = 0, bolt = [0, 0], dawn = 0, st = 0, lit = 0, pulse = 0, call = 0, light = .7, gone = 0, eyeLid = 0, quiet = 0, dark = 0, hope = 0, calfUp = 0, calfHit = 0, calfAt = [0, CALF_Y], swell = 0, surge = 0, awake = 0, had = null, shown = 0, gain = { from: 0, t: 0, big: false }, torn = [];
   const glow = (img, px, py, r, a) => { if (a <= .004) return; x.globalAlpha = Math.min(1, a); x.drawImage(img, px - r, py - r, r * 2, r * 2); };
   const spine = u => { const k = u * u; return [270 - u * 540, Math.sin(t * 1.15 - u * 2.6) * (5 + 34 * k)]; };
 
@@ -124,15 +124,27 @@ export function makeView(skyCv, cv) {
     x.lineJoin = 'round';
     for (const [w, c, a] of [[34, '#7f86ff', .13], [13, '#a5a9ff', .3], [5, '#dadcff', .8], [2.4, '#fff', 1]]) { x.globalAlpha = a * k; x.strokeStyle = c; x.lineWidth = w; x.beginPath(); pts.forEach((p, i) => i ? x.lineTo(...p) : x.moveTo(...p)); x.stroke(); }
   }
+  // The tail is the light you have left. Its length is exact: full is TAIL, empty is nothing.
+  const TAIL = 380;
+  // The stretch of path between two distances behind the head.
+  function behind(p, from, to) {
+    const out = []; let a = p, run = 0;
+    if (from <= 0) out.push({ x: p.x, y: p.y });
+    for (let i = trail.length - 1; i >= 0 && run < to; i--) {
+      const b = trail[i], l = Math.hypot(b.x - a.x, b.y - a.y); if (l < .01) continue; const at = d => ({ x: mix(a.x, b.x, (d - run) / l), y: mix(a.y, b.y, (d - run) / l) });
+      if (run < from && run + l >= from) out.push(at(from)); if (run + l >= to) out.push(at(to)); else if (run + l > from) out.push({ x: b.x, y: b.y });
+      run += l; a = b;
+    }
+    return out;
+  }
   // One tapered shape, so the light never beads where pieces overlap.
-  function ribbon() {
-    const n = trail.length, L = [], R = [];
-    for (let i = 0; i < n; i++) { const a = trail[Math.max(0, i - 1)], b = trail[Math.min(n - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, w = (i / n) ** 1.4 * (2.5 + light * 5); L.push([trail[i].x - dy / l * w, trail[i].y + dx / l * w]); R.push([trail[i].x + dy / l * w, trail[i].y - dx / l * w]); }
-    const a = trail[0], b = trail[n - 1], g = x.createLinearGradient(a.x, a.y, b.x, b.y); g.addColorStop(0, 'rgba(255,140,60,0)'); g.addColorStop(1, `rgba(255,190,110,${.3 + light * .5})`);
-    x.globalAlpha = 1; x.fillStyle = g; x.beginPath(); L.forEach((q, i) => i ? x.lineTo(...q) : x.moveTo(...q)); for (let i = n - 1; i >= 0; i--) x.lineTo(...R[i]); x.closePath(); x.fill();
+  function ribbon(q, w0, w1, col, al) {
+    const n = q.length; if (n < 2 || al <= 0) return; const L = [], R = [];
+    for (let i = 0; i < n; i++) { const a = q[Math.max(0, i - 1)], b = q[Math.min(n - 1, i + 1)], dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1, w = mix(w0, w1, i / (n - 1)); L.push([q[i].x - dy / l * w, q[i].y + dx / l * w]); R.push([q[i].x + dy / l * w, q[i].y - dx / l * w]); }
+    x.globalAlpha = Math.min(1, al); x.fillStyle = col; x.beginPath(); L.forEach((k, i) => i ? x.lineTo(...k) : x.moveTo(...k)); for (let i = n - 1; i >= 0; i--) x.lineTo(...R[i]); x.closePath(); x.fill();
   }
   return {
-    reset() { had = null; gain.t = loss.t = 0; trail = []; bits = []; flash = 0; dawn = 0; lit = 0; gone = 0; eyeLid = 0; hope = 0; calfUp = 0; calfHit = 0; calfAt = [0, CALF_Y]; },
+    reset() { had = null; gain.t = 0; torn = []; trail = []; bits = []; flash = 0; dawn = 0; lit = 0; gone = 0; eyeLid = 0; hope = 0; calfUp = 0; calfHit = 0; calfAt = [0, CALF_Y]; },
     event(e, s) {
       if (e.k === 'mote') swell = Math.min(1, swell + (e.big ? 1 : .45));
       if (e.k === 'surge') for (let i = 0; i < 34; i++) { const a = i / 34 * TAU; bits.push({ x: e.x, y: e.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, l: .8, a: 0, g: 1 }); }
@@ -197,27 +209,29 @@ export function makeView(skyCv, cv) {
           x.globalAlpha = .35 + u * .6; x.strokeStyle = '#dfe1ff'; x.lineWidth = 2.5; x.beginPath(); x.arc(q.x, q.y, C.STRIKE_R, 0, TAU); x.stroke(); x.lineWidth = 2 + u * 3; x.beginPath(); x.arc(q.x, q.y, C.STRIKE_R * (1 + (1 - u) * 1.5), 0, TAU); x.globalAlpha = u * .6; x.stroke(); }
         else { const k = Math.exp(-(q.age - C.WARN) * 4.5); zigzag(q, k); glow(COLD, q.x, q.y, C.STRIKE_R * 1.7, k); }
       }
-      if (dt) { for (const q of trail) q.x -= C.FLOW * .5 * dt; trail.push({ x: p.x, y: p.y }); const max = s.tucked ? 30 : 56; while (trail.length > max) trail.shift(); }
-      if (trail.length > 2 && s.mode !== 'lost') ribbon();
-      // What you carry follows you until it is home, or lightning takes it.
-      if (!end) for (let i = 0, n = Math.min(12, Math.ceil(s.carried / 2.5)); i < n; i++) { const q = trail[trail.length - 5 - i * 4]; if (q) glow(WARM, q.x + Math.sin(t * 5 + i * 2) * 6, q.y + Math.cos(t * 4 + i * 2) * 6, 12, .95); }
+      if (dt) { for (const q of trail) q.x -= C.FLOW * .3 * dt; const q = trail.at(-1); if (!q || Math.hypot(p.x - q.x, p.y - q.y) > 5) trail.push({ x: p.x, y: p.y }); while (trail.length > 170) trail.shift(); }
+      if (had === null) { had = s.light; shown = s.light; } const dl = s.light - had; gain.t -= dt;
+      if (dl > .01) { if (gain.t <= 0) { gain.from = had; gain.big = false; } gain.t = 1; gain.run = 0; gain.big ||= dl > .05; }
+      if (dl < -.1) { const w = 3 + had * 5; torn.push({ t: 0, w, q: behind(p, Math.max(0, s.light) * TAIL, had * TAIL).map((k, i) => ({ ...k, vx: -34 + Math.sin(i * .35) * 9, vy: 30 + Math.sin(i * .22) * 16 })) }); gain.t = 0; shown = s.light; }
+      had = s.light; shown += (s.light - shown) * ease(shown < s.light ? 7 : 20);
+      if (s.mode !== 'lost' && trail.length > 1) {
+        const len = clamp(shown, 0, 1) * TAIL, weak = clamp((.32 - shown) / .12, 0, 1), beat = weak ? .75 + .25 * Math.sin(t * 9) : 1, body = behind(p, 0, len), w = 3 + shown * 5;
+        if (o.phase === 'play' && s.mode === 'play') ribbon(behind(p, len, TAIL), .9, .9, '#ffe2b0', .2); // where a full tail would reach
+        const col = `rgb(255,${mix(188, 96, weak) | 0},${mix(104, 48, weak) | 0})`; ribbon(body, w * 2.6, w * .9, col, .16 * beat); ribbon(body, w, w * .42, col, .85 * beat);
+        const tip = body.at(-1); if (o.phase === 'play') glow(WARM, tip.x, tip.y, 15, .9 * beat);
+        // What you just gained: a pulse runs down the tail and the new end shines.
+        if (gain.t > 0) { gain.run = (gain.run || 0) + dt * 1.9; const c = gain.big ? '#8dffe0' : '#ffffff'; ribbon(behind(p, Math.min(gain.from, shown) * TAIL, len), w * .75, w * .75, c, gain.t * 1.4); const k = behind(p, 0, Math.min(1, gain.run) * len).at(-1); glow(gain.big ? GREAT : WARM, k.x, k.y, gain.big ? 46 : 30, clamp(1.3 - gain.run, 0, 1)); }
+      }
+      // What lightning took: torn off where it was, red, falling away.
+      for (let i = torn.length - 1; i >= 0; i--) { const k = torn[i]; k.t += dt; if (k.t > 1.7) { torn.splice(i, 1); continue; } for (const q of k.q) { q.x += q.vx * dt; q.y += q.vy * dt; } const u = k.t / 1.7; ribbon(k.q, k.w * 1.9, k.w * 1.2, '#ff3148', .3 * (1 - u)); ribbon(k.q, k.w * .8, k.w * .5, '#ff5a63', 1 - u); }
+      // What you carry circles you until it is home, or lightning takes it.
+      if (!end) for (let i = 0, n = Math.min(12, Math.ceil(s.carried / 2.5)); i < n; i++) { const a = t * 2.4 + i / n * TAU, R = 34 + 5 * Math.sin(t * 3 + i * 2); glow(WARM, p.x + Math.cos(a) * R, p.y + Math.sin(a) * R, 11, .95); }
       if (surge > .02 && !end) { glow(GREAT, p.x, p.y, 130, surge * .7); x.globalAlpha = surge * .35; x.strokeStyle = '#a8ffe6'; x.lineWidth = 2; x.beginPath(); x.arc(p.x, p.y, 360 * (1 - (t * 1.4 % 1)), 0, TAU); x.stroke(); }
       if (s.homing && !end) { const mx = p.x * .5 - s.v.y * .12, my = (p.y + s.whaleY) * .5 + s.v.x * .12; x.globalAlpha = .4; x.strokeStyle = '#ffd9a0'; x.lineWidth = 1.6 / z * .7; x.beginPath(); x.moveTo(p.x, p.y); x.quadraticCurveTo(mx, my, clamp(p.x * .5, -200, 200), s.whaleY + clamp(p.y * .2, -36, 40)); x.stroke(); }
-      if (s.tucked && o.phase === 'play' && s.mode === 'play') { const l = launch(s); for (let i = 1; i <= 7; i++) glow(WARM, p.x + l.x * (44 + i * 21), p.y + l.y * (44 + i * 21), 8.5 - i * .6, .62 * (1 - i / 8.5)); }
+      if (s.tucked && o.phase === 'play' && s.mode === 'play') { const l = launch(s); for (let i = 1; i <= 7; i++) glow(WARM, p.x + l.x * (48 + i * 21), p.y + l.y * (48 + i * 21), 8.5 - i * .6, .62 * (1 - i / 8.5)); }
       for (let i = bits.length - 1; i >= 0; i--) { const b = bits[i]; b.a += dt; if (b.a > b.l) { bits.splice(i, 1); continue; } if (b.home) { b.vx += (0 - b.x) * 9 * dt; b.vy += (s.whaleY - b.y) * 9 * dt; } b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - 1.5 * dt; b.vy *= 1 - 1.5 * dt; glow(b.g ? GREAT : WARM, b.x, b.y, b.g ? 16 : 10, (1 - b.a / b.l) * .9); }
       const low = light < .3 && o.phase === 'play' ? .75 + .25 * Math.sin(t * (14 - light * 25)) : 1; if (s.mode !== 'lost' || gone < 1) { glow(WARM, p.x, p.y, (44 + light * 78 + swell * 46) * low, .9 * Math.min(1, .45 + spark)); glow(WARM, p.x, p.y, 13 + light * 17 + swell * 9, 1); }
       x.globalCompositeOperation = 'source-over';
-      // The ring is exactly how much light is left. Gains shine, losses hang there a moment before they go.
-      had ??= s.light; const dl = s.light - had; had = s.light; gain.t -= dt; loss.t -= dt;
-      if (dl > .01) { if (gain.t <= 0) gain.from = s.light - dl; gain.t = 1; gain.big = dl > .05; if (loss.t > 0 && s.light > loss.from) loss.t = 0; }
-      if (dl < -.1) { loss.from = s.light - dl; loss.t = 1.5; gain.t = 0; }
-      if (o.phase === 'play' && s.mode === 'play') {
-        const R = 31 / z, arc = (a, b, c, w, al) => { if (b <= a || al <= 0) return; x.globalAlpha = Math.min(1, al); x.strokeStyle = c; x.lineWidth = w / z; x.beginPath(); x.arc(p.x, p.y, R, a * TAU - TAU / 4, b * TAU - TAU / 4); x.stroke(); };
-        const L = clamp(s.light, 0, 1), weak = L < .3, beat = weak ? .7 + .3 * Math.sin(t * 9) : 1; x.lineCap = 'butt';
-        arc(0, 1, '#03080c', 7, .5); arc(0, 1, '#ffe2b0', 1.2, .3); arc(0, L, weak ? '#ff7a4a' : '#ffe2b0', 4, .95 * beat);
-        if (gain.t > 0) arc(Math.min(gain.from, L), L, gain.big ? '#8dffe0' : '#ffffff', 4 + 5 * gain.t, gain.t * 1.6);
-        if (loss.t > 0) arc(L, Math.min(1, loss.from), '#ff3d4f', 7, loss.t * 1.5);
-      }
 
       // Screen space: rain, and a glow at the edge where the whale is.
       x.setTransform(D, 0, 0, D, 0, 0); 
