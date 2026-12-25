@@ -1,5 +1,6 @@
 // All sound is made here. Everything pitched uses one scale, so notes, whale and storm agree.
 const SCALE = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22], hz = (n, base) => base * 2 ** (SCALE[Math.max(0, Math.min(9, n))] / 12);
+import { NAME } from './sim.js';
 export function makeSound() {
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { }
   let A = null, g = {}, nextCall = 2, singing = 0, voiceUntil = 0, beat = 0, duck = 0;
@@ -89,13 +90,20 @@ export function makeSound() {
         if (e.on) { duck = 1; hiss({ f: 240, to: 60, type: 'lowpass', vol: 1, dur: .5, wet: 0 }); }
       }
       if (e.k === 'surge') { hiss({ f: 300, to: 4200, q: .9, vol: .34, dur: .9, attack: .1 }); for (const n of [0, 3, 5, 7]) chime(n, 6, true, 0); }
-      if (e.k === 'song') { sing([0, 3, 5, 3], { delay: .02, len: .42, vol: .15, dry: .7, pan: side(0, s) * .8 }); nextCall = 9; }
+      if (e.k === 'song') { sing(s.night > 1 ? NAME : [0, 3, 5, 3], { delay: .02, len: .42, vol: .15, dry: .7, pan: side(0, s) * .8 }); nextCall = 9; }
       if (e.k === 'stage') sing([[0, 3, 5], [0, 3, 5, 7], [0, 3, 5, 7, 9]][e.n - 1], { delay: .9, len: .5, vol: .22, dry: .8 });
-      if (e.k === 'star') { chime([0, 2, 3, 5, 6, 7, 9][e.n - 1], 8, true, side(e.x, s)); }
+      if (e.k === 'star') { chime(s.night === 2 ? NAME[e.n - 1] : [0, 2, 3, 5, 6, 7, 9][e.n - 1], 8, true, side(e.x, s)); }
       if (e.k === 'calf') { sing([5, 7, 9, 8], { delay: .5, len: .32, vol: .16, base: 293.6, dry: .8, pan: -.2 }); sing([0, 3, 5, 7], { delay: 2, len: .7, vol: .2, dry: .7 }); nextCall = 8; }
       if (e.k === 'shield') sing([9, 7, 5], { delay: .1, len: .2, vol: .2, base: 293.6, dry: 1 });
       if (e.k === 'place' && e.n === 3) sing([3, 2, 0], { delay: .3, len: 1, vol: .16, wet: .9 });
-      if (e.k === 'lost') sing([4, 2, 0], { delay: 1, len: 1.1, vol: .2, wet: .9 });
+      // Each time you fall, she remembers one more note of the name.
+      if (e.k === 'lost') sing(NAME.slice(0, 1 + (e.falls || 0) % 4), { delay: 1, len: 1, vol: .2, wet: .9 });
+      if (e.k === 'echo') sing(NAME, { delay: .05, len: .55, vol: .12, base: 293.6, dry: .25, wet: 1, pan: side(e.x, s) });
+      if (e.k === 'found') { sing(NAME, { delay: .1, len: .6, vol: .16, base: 293.6, dry: .7 }); sing(NAME, { delay: 3, len: .8, vol: .2, dry: .7 }); nextCall = 9; }
+      if (e.k === 'form') { NAME.forEach((n, i) => setTimeout(() => A.state === 'running' && chime(n, 8, true, 0), i * 260)); sing(NAME, { delay: 1.3, len: .7, vol: .2, dry: .8 }); nextCall = 8; }
+      if (e.k === 'choice') { sing(NAME, { delay: .8, len: .9, vol: .2, dry: .8 }); nextCall = 9; }
+      if (e.k === 'stay') sing([...NAME].reverse(), { delay: .2, len: .9, vol: .2, dry: .8 });
+      if (e.k === 'free') { sing(NAME, { delay: .8, len: 1.3, vol: .24, dry: .8 }); sing(NAME, { delay: 6.6, len: 1.3, vol: .2, dry: .7, pan: -.4 }); sing(NAME, { delay: 6.6, len: 1.3, vol: .15, base: 293.6, pan: .5 }); sing([0, 0, 0, 0], { delay: 6.6, len: 1.3, vol: .12, base: 73.4 }); }
       if (e.k === 'dawn') { const n = s.wake; sing([0, 3, 5, 7, 9], { delay: .4, len: 1.1, vol: .2, dry: .7 }); if (n > .3) sing([2, 5, 7, 8, 9], { delay: 1.5, len: 1.1, vol: .15, pan: -.6 }); if (n > .65) sing([0, 2, 3, 5, 7], { delay: 2.6, len: 1.1, vol: .13, base: 293.6, pan: .6 }); }
     },
     frame(s, o) {
@@ -104,18 +112,18 @@ export function makeSound() {
       const play = o.phase === 'play', sp = Math.hypot(s.v.x, s.v.y), I = o.eye ? 0 : o.storm, near = Math.max(0, 1 - s.dist / 480);
       const out = play && !s.tucked ? 1 : 0, quiet = o.phase === 'end' ? .3 : 1;
       ease(g.shelter.frequency, (out ? 5200 + I * 5000 : 420 + I * 260) * (1 - duck * .9), out ? .07 : .22);
-      ease(g.windG.gain, (o.eye ? .015 : ([.2, .4, 0, .24][s.place] + I * .75 * (s.place === 3 ? .45 : 1)) * (out ? 1 : .55)) * quiet, .3); ease(g.windF.frequency, 200 + I * 220 + sp * .22, .12);
+      ease(g.windG.gain, (o.eye ? .015 : ((s.mode === 'play' ? [.2, .4, 0, .24][s.place] : .08) + I * .75 * (s.place === 3 ? .45 : 1)) * (out ? 1 : .55)) * quiet, .3); ease(g.windF.frequency, 200 + I * 220 + sp * .22, .12);
       ease(g.whisG.gain, out * Math.min(1.1, (sp / 700) ** 2 * .9) * (o.eye ? .35 : 1), .08); ease(g.whisF.frequency, 500 + sp * 1.5, .08);
       ease(g.rainG.gain, (o.eye ? 0 : I * (s.place === 3 ? .03 : .15) + .006) * quiet, .5);
       ease(g.bodyG.gain, (near * .09 + (s.tucked ? .05 : 0)) * (.7 + s.wake * .6), .3);
       ease(g.tetG.gain, play && !s.tucked && s.homing ? .035 : 0, .06); ease(g.tet.frequency, 230 + Math.max(0, 900 - s.dist) * .3, .05);
-      ease(g.darkG.gain, play && s.place === 3 ? .13 : 0, 1.2); ease(g.hopeG.gain, play && s.mode === 'play' ? Math.max(0, s.t / 240 - .72) * .13 : 0, 1);
+      ease(g.darkG.gain, play && s.mode === 'play' && s.place === 3 ? .13 : 0, 1.2); ease(g.hopeG.gain, play && s.mode === 'play' ? Math.max(0, s.t / 240 - .72) * .13 : 0, 1);
       ease(g.call.gain, 1 - duck * .8, .05);
       if (o.paused) return;
       nextCall -= 1 / 60;
       if (nextCall <= 0 && A.currentTime > singing && o.phase !== 'end') {
         const n = Math.random() * 4 | 0, far = Math.min(1, s.dist / 900);
-        sing([[0, 3, 2], [2, 4, 0], [3, 5, 3], [0, 4, 5, 3]][n], { len: .7, vol: (o.eye ? .13 : .12) + far * .1, pan: side(0, s) * .9, dry: .55 - far * .2, wet: .5 + far * .3 });
+        sing(s.night > 1 ? NAME : [[0, 3, 2], [2, 4, 0], [3, 5, 3], [0, 4, 5, 3]][n], { len: .7, vol: (o.eye ? .13 : .12) + far * .1, pan: side(0, s) * .9, dry: .55 - far * .2, wet: .5 + far * .3 });
         if (s.calf) sing([5, 7, 8], { delay: 2.6, len: .28, vol: .08, base: 293.6, pan: -.3 });
         nextCall = s.tucked ? 8 : 4.5;
       }

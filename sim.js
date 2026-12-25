@@ -8,14 +8,17 @@ export const C = {
 };
 // What the whale does for you as it wakes. A reward should change what you can do.
 export const STAGES = [.22, .55, .9], SURGE = 2.4;
-export const reach = s => s.stage >= 2 ? 430 : C.CAPTURE;
+export const reach = s => s.stage >= 2 && s.out > 1.1 ? 430 : C.CAPTURE;
 // Hiding costs more the closer you are to morning.
-const SAFE = [1, 1.15, .8, 1.5];
+const SAFE = [1, 1.15, .8, 1.5], HARD = [1, 1, 1.05, 1.1, 1.2];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 // Four places on the way to morning. Each looks, sounds and plays differently.
 export const PLACES = [{ at: 0, name: 'the open sky' }, { at: 52, name: 'the storm' }, { at: 124, name: 'the quiet' }, { at: 160, name: 'the last dark' }];
 export const placeAt = t => t < 52 ? 0 : t < 124 ? 1 : t < 160 ? 2 : 3;
 const CURVE = [[0, 0], [50, 0], [58, .4], [96, .78], [119, .7], [124, 0], [160, 0], [168, .5], [205, .85], [226, .75], [238, .1], [999, 0]];
+// The story: three nights. She sings a name, and the player slowly learns whose it is.
+export const NAME = [2, 5, 4, 3], CARRY = [0, 0, .3, .58, .6];
+const SONG = [[-330, -330], [-110, -470], [130, -370], [340, -480]];
 // Seven still stars. Joined up, they are a calf.
 export const CALF = [[210, 5], [110, -70], [-30, -75], [-140, -15], [-225, -70], [-215, 45], [-20, 70]], CALF_Y = -440;
 export function storm(t) {
@@ -27,14 +30,19 @@ export function storm(t) {
 }
 export const inEye = t => placeAt(t) === 2;
 
-export function create(seed = 1) {
+// `from` is the light as it was at the last morning: a new night goes on, it does not start over.
+export function create(seed = 1, night = 1, from = null) {
   let a = seed >>> 0;
   const rnd = () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-  return {
-    rnd, t: 0, mode: 'play', p: { x: -C.ORBIT_A, y: 0 }, v: { x: 0, y: -200 }, whaleY: 0,
+  const s = {
+    rnd, night, sway: from ? from.sway : 0, lost: null, form: null, ct: 0, held: 0, next: 0, t: 0, mode: 'play', p: { x: -C.ORBIT_A, y: 0 }, v: { x: 0, y: -200 }, whaleY: 0,
     orbit: { ux: 1, uy: 0, wx: 0, wy: -1, join: false }, dir: 1, tucked: true, light: .75, out: 0, dist: 0,
-    chain: 0, carried: 0, phrase: [], wake: 0, motes: [], strikes: [], nextStrike: 3, nextStream: 0, ev: [], hits: 0, got: 0, place: 0, stars: [], calf: null, stage: 0, surge: 0, song: 9, nextSong: 2,
+    chain: 0, carried: 0, phrase: [], wake: 0, motes: [], strikes: [], nextStrike: 3, nextStream: 0, ev: [], hits: 0, got: 0, place: 0, nextEcho: 0, stars: [], calf: null, stage: 0, surge: 0, song: 9, nextSong: 2,
   };
+  s.wake = CARRY[Math.min(night, 4)]; while (s.stage < 3 && s.wake >= STAGES[s.stage]) s.stage++;
+  if (from) { s.p = { ...from.p }; s.v = { ...from.v }; s.orbit = { ...from.orbit }; s.tucked = from.tucked; s.dir = from.dir; s.whaleY = from.whaleY; s.light = .9; }
+  if (night > 3) s.form = { shield: true };
+  return s;
 }
 
 // Letting go never steers. You leave the way you were already going.
@@ -56,55 +64,73 @@ function stream(s) {
   }
 }
 
+// Holding: come home, then circle.
+function home(s, dt) {
+  const p = s.p, v = s.v, ry = p.y - s.whaleY;
+  if (!s.tucked && s.dist < reach(s)) {
+    // The circle lies along the line you came in on. A clear sideways lean picks which side of the whale you pass;
+    // a dead-on arrival passes over its back, or by its head when coming from above or below.
+    const sp = Math.hypot(v.x, v.y) || 1, ux = v.x / sp, uy = v.y / sp, lean = (p.x * -uy + ry * ux) / (s.dist || 1);
+    const side = Math.abs(lean) > .2 ? Math.sign(lean) : -uy * .5 - ux > 0 ? 1 : -1;
+    s.tucked = true; s.orbit = { ux, uy, wx: -uy * side, wy: ux * side, join: true }; s.dir = -side;
+    s.ev.push({ k: 'tuck', speed: Math.hypot(v.x, v.y) });
+    if (s.carried) {
+      s.wake = Math.min(1, s.wake + s.carried / C.WAKE_FULL);
+      s.ev.push({ k: 'give', notes: s.phrase.slice(-8), value: s.carried });
+    }
+    s.carried = 0; s.chain = 0; s.phrase = []; s.out = 0;
+  }
+  if (s.tucked) {
+    // The orbit bends the path you came in on. It never snaps you onto the ring.
+    // a runs along the arrival line, b toward the side you pass on.
+    const q = s.orbit, a = p.x * q.ux + ry * q.uy, b = p.x * q.wx + ry * q.wy, k = 1 - Math.exp(-C.CATCH * dt); let ga, gb;
+    if (q.join && (a > -50 || b > C.ORBIT_B)) q.join = false;
+    if (q.join) { const da = 30 - a, db = C.ORBIT_B - b, l = Math.hypot(da, db); ga = da / l * 500; gb = db / l * 500; }
+    else {
+      const f = Math.atan2(a / C.ORBIT_A, b / C.ORBIT_B), n = Math.sin(f), c = Math.cos(f);
+      ga = C.ORBIT_A * (c * C.ORBIT_SPEED + n * 3.5) - a * 3.5; gb = C.ORBIT_B * (-n * C.ORBIT_SPEED + c * 3.5) - b * 3.5;
+    }
+    const gx = q.ux * ga + q.wx * gb, gy = q.uy * ga + q.wy * gb;
+    v.x += (gx - v.x) * k; v.y += (gy - v.y) * k; p.x += v.x * dt; p.y += v.y * dt;
+  } else {
+    const d = s.dist || 1, ux = -p.x / d, uy = -ry / d;
+    v.x += ux * C.PULL * dt; v.y += uy * C.PULL * dt;
+    // Bleed sideways speed so the tether draws you in on a curve instead of a loop.
+    const side = v.x * -uy + v.y * ux, b = side * 1.5 * dt;
+    v.x -= -uy * b; v.y -= ux * b;
+    const sp = Math.hypot(v.x, v.y); if (sp > C.HOME_SPEED) { const f = 1 - 2.2 * dt * (1 - C.HOME_SPEED / sp); v.x *= f; v.y *= f; }
+  }
+}
+
+// Mornings, and the choice at the end of the third night.
+function after(s, hold) {
+  const dt = C.STEP, p = s.p, v = s.v; s.sway += dt; s.whaleY = Math.sin(s.sway * .55) * 16; s.dist = Math.hypot(p.x, p.y - s.whaleY); s.homing = false; s.ct += dt;
+  if (s.mode === 'free') { const go = 95 + s.ct * 14; v.x += (go - v.x) * 1.1 * dt; v.y += (-30 - v.y) * .9 * dt; p.x += v.x * dt; p.y += v.y * dt; return; }
+  home(s, dt); if (!s.tucked) { p.x += v.x * dt; p.y += v.y * dt; }
+  if (s.mode !== 'choice' || s.ct < 4.5) return;
+  if (hold) { s.held += dt; if (s.held > 8) { s.mode = 'play'; s.night = 4; s.t = 53; s.place = 1; s.nextStrike = 6; s.light = 1; s.ev.push({ k: 'stay' }); } }
+  else if (s.held > .6) { const l = launch(s); s.mode = 'free'; s.tucked = false; s.ct = 0; v.x = l.x * 330; v.y = l.y * 330; s.ev.push({ k: 'free' }); }
+  else s.held = 0;
+}
+
 export function step(s, hold) {
-  if (s.mode !== 'play') return;
+  if (s.mode === 'lost') return;
+  if (s.mode !== 'play') { after(s, hold); return; }
   const dt = C.STEP, r = s.rnd, I = storm(s.t);
-  s.t += dt;
+  s.t += dt; s.sway += dt; if (s.night > 3 && s.t > 236) s.t = 52;
   const here = placeAt(s.t);
   if (here !== s.place) {
     s.place = here; s.ev.push({ k: 'place', n: here });
-    if (here === 2) { s.stars = CALF.map(([x, y], i) => ({ x, y: y + CALF_Y, lit: false, i })); s.strikes = []; }
-    if (here === 3) s.stars = [];
+    if (here === 2) { s.strikes = []; s.next = 0; if (s.night < 4) s.stars = s.night === 2 ? SONG.map(([x, y], i) => ({ x, y, lit: false, i })) : CALF.map(([x, y], i) => ({ x, y: y + CALF_Y, lit: false, i })); }
+    if (here === 3) { s.stars = []; if (s.night === 2) { s.lost = { x: 560, y: -430, found: false, age: 0 }; s.nextEcho = 6; } }
   }
-  s.whaleY = Math.sin(s.t * .55) * 16;
+  s.whaleY = Math.sin(s.sway * .55) * 16;
   const p = s.p, v = s.v, ry = p.y - s.whaleY;
   s.dist = Math.hypot(p.x, ry);
   s.homing = hold && !s.tucked;
 
   if (hold) {
-    if (!s.tucked && s.dist < reach(s)) {
-      // The circle lies along the line you came in on. A clear sideways lean picks which side of the whale you pass;
-      // a dead-on arrival passes over its back, or by its head when coming from above or below.
-      const sp = Math.hypot(v.x, v.y) || 1, ux = v.x / sp, uy = v.y / sp, lean = (p.x * -uy + ry * ux) / (s.dist || 1);
-      const side = Math.abs(lean) > .2 ? Math.sign(lean) : -uy * .5 - ux > 0 ? 1 : -1;
-      s.tucked = true; s.orbit = { ux, uy, wx: -uy * side, wy: ux * side, join: true }; s.dir = -side;
-      s.ev.push({ k: 'tuck', speed: Math.hypot(v.x, v.y) });
-      if (s.carried) {
-        s.wake = Math.min(1, s.wake + s.carried / C.WAKE_FULL);
-        s.ev.push({ k: 'give', notes: s.phrase.slice(-8), value: s.carried });
-      }
-      s.carried = 0; s.chain = 0; s.phrase = []; s.out = 0;
-    }
-    if (s.tucked) {
-      // The orbit bends the path you came in on. It never snaps you onto the ring.
-      // a runs along the arrival line, b toward the side you pass on.
-      const q = s.orbit, a = p.x * q.ux + ry * q.uy, b = p.x * q.wx + ry * q.wy, k = 1 - Math.exp(-C.CATCH * dt); let ga, gb;
-      if (q.join && (a > -50 || b > C.ORBIT_B)) q.join = false;
-      if (q.join) { const da = 30 - a, db = C.ORBIT_B - b, l = Math.hypot(da, db); ga = da / l * 500; gb = db / l * 500; }
-      else {
-        const f = Math.atan2(a / C.ORBIT_A, b / C.ORBIT_B), n = Math.sin(f), c = Math.cos(f);
-        ga = C.ORBIT_A * (c * C.ORBIT_SPEED + n * 3.5) - a * 3.5; gb = C.ORBIT_B * (-n * C.ORBIT_SPEED + c * 3.5) - b * 3.5;
-      }
-      const gx = q.ux * ga + q.wx * gb, gy = q.uy * ga + q.wy * gb;
-      v.x += (gx - v.x) * k; v.y += (gy - v.y) * k; p.x += v.x * dt; p.y += v.y * dt;
-    } else {
-      const d = s.dist || 1, ux = -p.x / d, uy = -ry / d;
-      v.x += ux * C.PULL * dt; v.y += uy * C.PULL * dt;
-      // Bleed sideways speed so the tether draws you in on a curve instead of a loop.
-      const side = v.x * -uy + v.y * ux, b = side * 1.5 * dt;
-      v.x -= -uy * b; v.y -= ux * b;
-      const sp = Math.hypot(v.x, v.y); if (sp > C.HOME_SPEED) { const f = 1 - 2.2 * dt * (1 - C.HOME_SPEED / sp); v.x *= f; v.y *= f; }
-    }
+    home(s, dt);
   } else if (s.tucked) {
     const l = launch(s), sp = Math.max(C.FLING, Math.hypot(v.x, v.y)); s.tucked = false;
     v.x = l.x * sp; v.y = l.y * sp; s.ev.push({ k: 'fling' });
@@ -117,12 +143,23 @@ export function step(s, hold) {
       const drag = s.surge > 0 ? C.DRAG * .25 : C.DRAG; v.x += (wx - v.x) * drag * dt; v.y += (wy - v.y) * drag * dt;
     }
     p.x += v.x * dt; p.y += v.y * dt;
-    s.light -= (C.FADE_OUT + C.FADE_FAR * clamp((s.dist - 380) / 700, 0, 2.5)) * dt;
-  } else s.light -= C.FADE_SAFE * SAFE[s.place] * dt;
+    s.light -= HARD[s.night] * (C.FADE_OUT + C.FADE_FAR * clamp((s.dist - 380) / 700, 0, 2.5)) * dt;
+  } else s.light -= HARD[s.night] * C.FADE_SAFE * SAFE[s.place] * dt;
 
-  for (const q of s.stars) if (!q.lit && !s.tucked && Math.hypot(p.x - q.x, p.y - q.y) < 62) {
+  for (const q of s.stars) if (!q.lit && !s.tucked && (s.night !== 2 || q.i === s.next) && Math.hypot(p.x - q.x, p.y - q.y) < (s.night === 2 ? 95 : 62)) {
+    s.next++;
     q.lit = true; s.light = Math.min(1, s.light + .07); const n = s.stars.filter(k => k.lit).length; s.ev.push({ k: 'star', x: q.x, y: q.y, n });
-    if (n === s.stars.length && !s.calf) { s.calf = { shield: true, born: s.t }; s.wake = Math.min(1, s.wake + .15); s.ev.push({ k: 'calf' }); }
+    if (n === s.stars.length && !s.calf && !s.form) {
+      if (s.night === 3) { s.form = { shield: true }; s.ev.push({ k: 'form' }); } else { s.calf = { shield: true, born: s.t }; s.ev.push({ k: 'calf' }); }
+      s.wake = Math.min(1, s.wake + .15);
+    }
+  }
+  // Second night: another song in the dark, from the place where the storm took her calf.
+  if (s.lost) {
+    const q = s.lost; q.age += dt; if (!q.found && q.age > 5) {
+      if ((s.nextEcho -= dt) <= 0) { s.nextEcho = 5.5; s.ev.push({ k: 'echo', x: q.x, y: q.y }); }
+      if (!s.tucked && Math.hypot(p.x - q.x, p.y - q.y) < 95) { q.found = true; q.age = 0; s.light = Math.min(1, s.light + .4); s.strikes = []; s.nextStrike = 7; s.ev.push({ k: 'found', x: q.x, y: q.y }); }
+    }
   }
 
   while (s.stage < 3 && s.wake >= STAGES[s.stage]) { s.stage++; s.ev.push({ k: 'stage', n: s.stage }); if (s.stage === 1) s.nextSong = .8; }
@@ -138,7 +175,7 @@ export function step(s, hold) {
     const R = s.surge > 0 ? 360 : 125, pull = s.surge > 0 ? 1300 : 420;
     if (m.age > .4 && d < R && !s.tucked && !(m.big && s.surge > 0)) { const f = Math.min(d, pull * (1 - d / R) * dt) / (d || 1); m.x += dx * f; m.y += dy * f; }
     // The song: a ring that spreads from the whale and carries small lights toward you.
-    if (s.song < 2.2 && !m.big && Math.hypot(m.x, m.y) < s.song * 620) { const f = 190 * dt / (d || 1); if (!s.tucked || Math.hypot(m.x, m.y) > 400) { m.x += dx * f; m.y += dy * f; } }
+    if (s.song < 2.2 && !m.big && Math.hypot(m.x, m.y) < s.song * 620) { const f = 190 * dt / (d || 1); if ((!s.tucked && s.out > .6) || Math.hypot(m.x, m.y) > 430) { m.x += dx * f; m.y += dy * f; } }
     if (m.age > .4 && d < 44) {
       s.motes.splice(i, 1); s.chain++; s.got++;
       s.carried += (m.big ? 3 : 1) * (1 + Math.min(s.chain, 14) * .09); s.phrase.push(m.note);
@@ -164,7 +201,8 @@ export function step(s, hold) {
     if (!q.hit && q.age >= C.WARN) {
       q.hit = true; const d = Math.hypot(p.x - q.x, p.y - q.y), on = d < C.STRIKE_R - 6 && !s.tucked;
       s.ev.push({ k: 'strike', x: q.x, y: q.y, on, near: !on && d < C.STRIKE_R + 70 });
-      if (on && s.calf?.shield) { s.calf.shield = false; s.ev.push({ k: 'shield', x: q.x, y: q.y }); }
+      const guard = s.form?.shield ? s.form : s.calf?.shield ? s.calf : null;
+      if (on && guard) { guard.shield = false; s.ev.push({ k: 'shield', x: q.x, y: q.y }); }
       else if (on) {
         s.light -= C.HIT; s.hits++; s.carried = 0; s.chain = 0; s.phrase = [];
         const f = 420 / (d || 1); v.x += (p.x - q.x) * f; v.y += (p.y - q.y) * f;
@@ -173,5 +211,9 @@ export function step(s, hold) {
     if (q.age > C.WARN + .7) s.strikes.splice(i, 1);
   }
   if (s.light <= 0) { s.light = 0; s.mode = 'lost'; s.strikes = []; s.ev.push({ k: 'lost' }); }
-  else if (s.t >= C.DUR) { s.mode = 'dawn'; s.strikes = []; s.wake = Math.min(1, s.wake + s.carried / C.WAKE_FULL); s.ev.push({ k: 'dawn' }); }
+  else if (s.t >= C.DUR && s.night < 4) {
+    s.wake = Math.min(1, s.wake + s.carried / C.WAKE_FULL); s.carried = 0; s.strikes = []; s.motes = []; s.ct = 0; s.surge = 0; s.light = Math.max(s.light, .8);
+    if (s.night === 3) { s.mode = 'choice'; s.held = 0; s.wake = 1; if (!s.form) { s.form = { shield: true }; s.ev.push({ k: 'form' }); } } else s.mode = 'dawn';
+    s.ev.push({ k: s.mode });
+  }
 }

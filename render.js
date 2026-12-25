@@ -67,7 +67,7 @@ export function makeView(skyCv, cv) {
   const sky = makeSky(skyCv), x = cv.getContext('2d'); let W = 0, H = 0, D = 1;
   const size = () => { W = innerWidth; H = innerHeight; D = Math.min(2, devicePixelRatio || 1); cv.width = W * D; cv.height = H * D; const q = Math.min(1, 560 / Math.max(W, H)); skyCv.width = Math.ceil(W * q); skyCv.height = Math.ceil(H * q); };
   size(); addEventListener('resize', size);
-  let flow = 0, sheet = 0, sheetT = 5, sheetAt = [0, 0], sheetAge = 9, wisps = [], rainD = [], t = 0, cam = { x: 0, y: 0, z: 0 }, kick = { x: 0, y: 0 }, trail = [], bits = [], flash = 0, bolt = [0, 0], dawn = 0, st = 0, lit = 0, pulse = 0, call = 0, light = .7, gone = 0, eyeLid = 0, quiet = 0, dark = 0, hope = 0, calfUp = 0, calfHit = 0, calfAt = [0, CALF_Y], swell = 0, surge = 0, awake = 0, had = null, shown = 0, gain = { from: 0, t: 0, big: false }, torn = [];
+  let flow = 0, sheet = 0, sheetT = 5, sheetAt = [0, 0], sheetAge = 9, wisps = [], rainD = [], t = 0, cam = { x: 0, y: 0, z: 0 }, kick = { x: 0, y: 0 }, trail = [], bits = [], flash = 0, bolt = [0, 0], dawn = 0, st = 0, lit = 0, pulse = 0, call = 0, light = .7, gone = 0, eyeLid = 0, quiet = 0, dark = 0, hope = 0, calfUp = 0, calfHit = 0, calfAt = [0, CALF_Y], face = 0, formUp = 0, swell = 0, surge = 0, awake = 0, had = null, shown = 0, gain = { from: 0, t: 0, big: false }, torn = [];
   const glow = (img, px, py, r, a) => { if (a <= .004) return; x.globalAlpha = Math.min(1, a); x.drawImage(img, px - r, py - r, r * 2, r * 2); };
   const spine = u => { const k = u * u; return [270 - u * 540, Math.sin(t * 1.15 - u * 2.6) * (5 + 34 * k)]; };
 
@@ -144,7 +144,7 @@ export function makeView(skyCv, cv) {
     x.globalAlpha = Math.min(1, al); x.fillStyle = col; x.beginPath(); L.forEach((k, i) => i ? x.lineTo(...k) : x.moveTo(...k)); for (let i = n - 1; i >= 0; i--) x.lineTo(...R[i]); x.closePath(); x.fill();
   }
   return {
-    reset() { had = null; gain.t = 0; torn = []; trail = []; bits = []; flash = 0; dawn = 0; lit = 0; gone = 0; eyeLid = 0; hope = 0; calfUp = 0; calfHit = 0; calfAt = [0, CALF_Y]; },
+    reset() { had = null; gain.t = 0; torn = []; formUp = 0; trail = []; bits = []; flash = 0; dawn = 0; lit = 0; gone = 0; eyeLid = 0; hope = 0; calfUp = 0; calfHit = 0; calfAt = [0, CALF_Y]; },
     event(e, s) {
       if (e.k === 'mote') swell = Math.min(1, swell + (e.big ? 1 : .45));
       if (e.k === 'surge') for (let i = 0; i < 34; i++) { const a = i / 34 * TAU; bits.push({ x: e.x, y: e.y, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, l: .8, a: 0, g: 1 }); }
@@ -159,18 +159,18 @@ export function makeView(skyCv, cv) {
     draw(s, dt, o) {
       t += dt; const p = s.p, m = Math.min(W, H), end = o.phase === 'end', ease = r => 1 - Math.exp(-r * dt);
       st += (o.storm - st) * ease(.9); lit += (s.wake - lit) * ease(1.6); light += (s.light - light) * ease(6); flash *= Math.exp(-dt * 6.5); call += (o.voice - call) * ease(1.6);
-      eyeLid += ((lit * .85 + (s.mode === 'dawn' ? .5 : 0)) - eyeLid) * ease(.8); if (pulse) { pulse += dt * .75; if (pulse > 1.2) pulse = 0; }
-      dawn += ((s.mode === 'dawn' ? 1 : clamp((s.t - 226) / 40, 0, .3)) - dawn) * ease(.55); if (s.mode === 'lost') gone += dt;
+      eyeLid += ((lit * .85 + (s.mode === 'dawn' ? .6 : s.mode === 'choice' || s.mode === 'free' ? .9 : 0)) - eyeLid) * ease(.8); if (pulse) { pulse += dt * .75; if (pulse > 1.2) pulse = 0; }
+      dawn += ((s.mode === 'dawn' || s.mode === 'free' ? 1 : s.mode === 'choice' ? .34 : s.night > 3 ? 0 : clamp((s.t - 226) / 40, 0, .3)) - dawn) * ease(.55); if (s.mode === 'lost') gone += dt;
       // Camera: sits near the whale in shelter, chases and widens when you let go.
-      const pl = o.phase === 'title' ? 0 : s.place; quiet += ((pl === 2 ? 1 : 0) - quiet) * ease(.7); dark += ((pl === 3 && s.mode !== 'dawn' ? 1 : 0) - dark) * ease(.5);
-      hope += ((o.phase === 'title' ? .3 : .16 + .84 * (s.t / C.DUR) ** 2.4) - hope) * ease(1.2); calfHit *= Math.exp(-dt * 2); swell *= Math.exp(-dt * 4); surge += ((s.surge > 0 ? 1 : 0) - surge) * ease(6); awake += ((s.stage >= 3 ? 1 : 0) - awake) * ease(.8);
+      const pl = o.phase === 'title' ? 0 : s.place; quiet += ((pl === 2 ? 1 : 0) - quiet) * ease(.7); dark += ((pl === 3 && s.mode === 'play' ? 1 : 0) - dark) * ease(.5);
+      hope += ((o.phase === 'title' ? .3 : s.mode === 'choice' ? 1.15 : s.night > 3 ? .35 : .16 + .84 * (s.t / C.DUR) ** 2.4) - hope) * ease(1.2); calfHit *= Math.exp(-dt * 2); swell *= Math.exp(-dt * 4); surge += ((s.surge > 0 ? 1 : 0) - surge) * ease(6); awake += ((s.stage >= 3 ? 1 : 0) - awake) * ease(.8);
       flow += dt * (.045 + st * .16);
       // Distant sheet lightning: slow swells, never closer than 2.6 s apart, off for reduced motion.
       sheetT -= dt; sheetAge += dt; if (sheetT <= 0 && st > .25 && !calm) { sheetT = 2.6 + Math.random() * (7 - st * 4); sheetAge = 0; sheetAt = [cam.x + (Math.random() - .5) * 1100, cam.y - 150 - Math.random() * 500]; o.thunder?.(st); }
       sheet = Math.min(1, sheetAge / .09) * Math.exp(-sheetAge * 2.6) * (.75 + .25 * Math.sin(sheetAge * 34)) * (.35 + st * .65);
-      const near = m / 700, far = near * .58, d = s.dist, wantZ = o.phase === 'title' ? near * .92 : s.mode === 'dawn' ? near * .8 : s.mode === 'lost' ? near * .75 : s.tucked ? near : clamp(m / (640 + d * .8), far, near);
+      const near = m / 700, far = near * .58, d = s.dist, wantZ = o.phase === 'title' ? near * .92 : s.mode === 'dawn' ? near * .8 : s.mode === 'free' ? near * .72 : s.mode === 'choice' ? near * .86 : s.mode === 'lost' ? near * .75 : s.tucked ? near : clamp(m / (640 + d * .8), far, near);
       cam.z ||= wantZ; cam.z += (wantZ - cam.z) * ease(s.tucked ? 1.5 : 2.4);
-      const k = end ? 0 : s.tucked ? .14 : .56, look = s.tucked ? 0 : .16; cam.x += (p.x * k + s.v.x * look - cam.x) * ease(s.tucked ? 2 : 3.6); cam.y += (p.y * k + s.v.y * look + (o.phase === 'title' ? 0 : 0) - cam.y) * ease(s.tucked ? 2 : 3.6);
+      const k = s.mode === 'free' ? clamp(1 - (s.ct - 5) / 5, 0, 1) * .5 : end ? 0 : s.tucked ? .14 : .56, look = s.tucked || end ? 0 : .16; cam.x += (p.x * k + s.v.x * look - cam.x) * ease(s.tucked ? 2 : 3.6); cam.y += (p.y * k + s.v.y * look + (o.phase === 'title' ? 0 : 0) - cam.y) * ease(s.tucked ? 2 : 3.6);
       const hx = W / 2 / cam.z - 70 / cam.z * .8, hy = H / 2 / cam.z - 70 / cam.z * .8; if (!end) { cam.x = clamp(cam.x, p.x - hx, p.x + hx); cam.y = clamp(cam.y, p.y - hy, p.y + hy); }
       kick.x *= Math.exp(-dt * 9); kick.y *= Math.exp(-dt * 9); const kk = calm ? 0 : 1, cx = cam.x + kick.x * kk, cy = cam.y + kick.y * kk, z = cam.z;
       const spark = s.mode === 'lost' ? Math.max(0, 1 - gone) * .25 : .3 + light * .9;
@@ -188,7 +188,15 @@ export function makeView(skyCv, cv) {
 
       // The calf: stars first, then something alive.
       const join = (pts, a, w) => { x.strokeStyle = '#bfe6ff'; x.lineWidth = w; x.globalAlpha = a; x.beginPath(); pts.forEach((q, i) => i ? x.lineTo(...q) : x.moveTo(...q)); x.closePath(); x.stroke(); };
-      if (!s.calf) for (const q of s.stars) {
+      if (!s.calf && s.night === 2) for (const q of s.stars) { if (end) break;
+        // Her song, star by star: only the next note is bright.
+        const y = q.y + Math.sin(t * .7 + q.i) * 3, on = q.i === s.next, w = s.stars[q.i + 1]; if (q.lit && w?.lit) { x.globalAlpha = .75; x.strokeStyle = '#cfeaff'; x.lineWidth = 2; x.beginPath(); x.moveTo(q.x, q.y); x.lineTo(w.x, w.y); x.stroke(); }
+        glow(COLD, q.x, y, q.lit ? 46 : on ? 58 + 10 * Math.sin(t * 4) : 18, q.lit || on ? 1 : .5); if (on) { x.strokeStyle = '#d8ecff'; x.lineWidth = 2; for (const k of [0, .5]) { const u = (t * .7 + k) % 1; x.globalAlpha = (1 - u) * .7; x.beginPath(); x.arc(q.x, y, 26 + u * 60, 0, TAU); x.stroke(); } }
+      } else if (!s.calf && s.night === 3) { let n = 0; const all = s.stars.filter(q => q.lit).length; for (const q of s.stars) { if (end || s.form) break;
+        // These do not make a calf of their own. They come to you.
+        if (q.lit) { q.u = Math.min(1, (q.u || 0) + dt * .9); const a = t * 1.3 + n++ / all * TAU, e = q.u * q.u * (3 - 2 * q.u); glow(COLD, mix(q.x, p.x + Math.cos(a) * 62, e), mix(q.y, p.y + Math.sin(a) * 62, e), 30, 1); continue; }
+        const y = q.y + Math.sin(t * .7 + q.i) * 3; glow(COLD, q.x, y, 34 + 5 * Math.sin(t * 2.2 + q.i * 2), .9); x.globalAlpha = .35; x.strokeStyle = '#d8ecff'; x.lineWidth = 1.3; x.beginPath(); x.moveTo(q.x, y); x.lineTo(mix(q.x, p.x, .16), mix(y, p.y, .16)); x.stroke(); }
+      } else if (!s.calf) for (const q of s.stars) {
         const nx = s.stars[(q.i + 1) % s.stars.length], y = q.y + Math.sin(t * .7 + q.i) * 3, tw = 1 + .18 * Math.sin(t * 2.2 + q.i * 2); if (end) break;
         if (q.lit && nx.lit) { x.globalAlpha = .75; x.strokeStyle = '#cfeaff'; x.lineWidth = 2; x.beginPath(); x.moveTo(q.x, q.y); x.lineTo(nx.x, nx.y); x.stroke(); }
         glow(COLD, q.x, y, (q.lit ? 46 : 30) * tw, q.lit ? 1 : .85); if (!q.lit) { x.globalAlpha = .3 + .2 * Math.sin(t * 2.2 + q.i); x.strokeStyle = '#d8ecff'; x.lineWidth = 1.3; x.beginPath(); x.arc(q.x, y, 30 + 4 * Math.sin(t * 1.6 + q.i), 0, TAU); x.stroke(); }
@@ -197,6 +205,20 @@ export function makeView(skyCv, cv) {
         const sc = mix(1, .5, calfUp), pts = CALF.map(([a, b]) => [calfAt[0] + a * sc, calfAt[1] + b * sc + Math.sin(t * 2 + a * .011) * (210 - a) * .055 * calfUp]), on = s.calf.shield ? 1 : .45;
         x.globalAlpha = (.10 + calfHit * .5) * on; x.fillStyle = '#9fd4ff'; x.beginPath(); pts.forEach((q, i) => i ? x.lineTo(...q) : x.moveTo(...q)); x.closePath(); x.fill(); join(pts, (.7 + calfHit * .3) * on, 2 + calfHit * 4); pts.forEach(q => glow(COLD, ...q, 24 + calfHit * 30, .9 * on)); glow(WARM, mix(pts[0][0], pts[1][0], .45), pts[0][1] - 8 * sc, 13, .9);
       }
+      // The third night: the shape around the light. It turns with you, and its tail beats like hers.
+      if (s.form && s.mode !== 'lost') {
+        formUp += (1 - formUp) * ease(.8); let da = ((Math.atan2(s.v.y, s.v.x) - face + Math.PI * 3) % TAU) - Math.PI; face += da * ease(7); const flip = Math.cos(face) < 0 ? -1 : 1, cs = Math.cos(face), sn = Math.sin(face), sc = mix(1.5, .4, formUp), on = (s.form.shield ? 1 : .55) * formUp;
+        const pts = CALF.map(([a, b]) => { const w = Math.sin(t * 3.2 + a * .012) * (210 - a) * .10, X = (a - 90) * sc, Y = (b * flip + w) * sc; return [p.x + X * cs - Y * sn, p.y + X * sn + Y * cs]; });
+        x.globalAlpha = (.12 + calfHit * .5) * on; x.fillStyle = '#ffdca6'; x.beginPath(); pts.forEach((q, i) => i ? x.lineTo(...q) : x.moveTo(...q)); x.closePath(); x.fill(); join(pts, (.75 + calfHit * .25) * on, 2 + calfHit * 4); pts.forEach(q => glow(COLD, ...q, 20 + calfHit * 26, .9 * on));
+      }
+      // The second night: a place in the dark where someone else is singing.
+      if (s.lost && !end) { const q = s.lost;
+        if (!q.found && q.age > 5) { const up = clamp((q.age - 5) / 3, 0, 1); glow(COLD, q.x, q.y, 74 + 14 * Math.sin(t * 1.7), .75 * up); x.strokeStyle = '#cfe2ff'; x.lineWidth = 2; for (const k of [0, .33, .66]) { const u = (t * .22 + k) % 1; x.globalAlpha = (1 - u) * .5 * up; x.beginPath(); x.arc(q.x, q.y, 30 + u * 230, 0, TAU); x.stroke(); } }
+        // What the storm took, for a moment, swimming away.
+        if (q.found && q.age < 7) { const u = q.age / 7, al = Math.min(1, q.age * 1.4) * (1 - u), pts = CALF.map(([a, b]) => [q.x + u * 260 + a * .62, q.y - u * 120 + b * .62 + Math.sin(t * 2 + a * .011) * (210 - a) * .04]); join(pts, al, 2.5); pts.forEach(k => glow(COLD, ...k, 30, al)); glow(COLD, q.x + u * 260, q.y - u * 120, 190, al * .35); }
+      }
+      // Staying: her light closes around you both.
+      if (s.mode === 'choice' && s.held) glow(WARM, 0, s.whaleY, 300 + s.held * 60, clamp(s.held / 8, 0, 1) * .5);
       // In the last dark, only what is near your own light can be seen. Lightning shows the rest.
       const seen = (q, big) => mix(1, clamp(1.25 - Math.hypot(q.x - p.x, q.y - p.y) / 400 + flash * 1.2, Math.max(big ? .3 : .07, awake * clamp(1.5 - Math.hypot(q.x, q.y) / 900, 0, 1)), 1), dark);
       for (const q of s.motes) { const a = clamp(q.age / .5, 0, 1) * clamp((15 - q.age) / 2, 0, 1) * seen(q, q.big), tw = 1 + .16 * Math.sin(t * 3 + q.ph), y = q.y + Math.sin(t * 1.3 + q.ph) * 4; if (end) break;
@@ -246,6 +268,7 @@ export function makeView(skyCv, cv) {
         for (const near of [0, 1]) { x.globalAlpha = (near ? .3 : .15) * (.4 + rain * .6); x.lineWidth = near ? 1.5 : .9; x.beginPath(); for (let i = near; i < rainD.length * rain; i += 2) { const q = rainD[i], v = q[2] * (near ? 1500 : 950), l = v * .024; const yy = (((q[1] * HH + t * v - cy * z * .7) % HH) + HH) % HH - 60, xx = (((q[0] * WW - t * v * slant - cx * z * .7) % WW) + WW) % WW - 60; x.moveTo(xx, yy); x.lineTo(xx + l * slant, yy - l); } x.stroke(); } }
       const sx = W / 2 - cx * z, sy = H / 2 + (s.whaleY - cy) * z, off = Math.max(-sx - 60, sx - W - 60, -sy - 20, sy - H - 20);
       if (off > 0 && o.phase === 'play') { x.globalCompositeOperation = 'lighter'; const ex = clamp(sx, 0, W), ey = clamp(sy, 0, H); glow(WARM, ex, ey, 95 + call * 45, clamp(off / 80, 0, 1) * (.55 + call * .4)); x.globalCompositeOperation = 'source-over'; }
+      if (s.lost && !s.lost.found && s.lost.age > 5 && o.phase === 'play') { const lx = W / 2 + (s.lost.x - cx) * z, ly = H / 2 + (s.lost.y - cy) * z, away = Math.max(-lx, lx - W, -ly, ly - H); if (away > 0) { x.globalCompositeOperation = 'lighter'; glow(COLD, clamp(lx, 0, W), clamp(ly, 0, H), 80 + 26 * Math.sin(t * 1.7), clamp(away / 60, 0, 1) * .8); x.globalCompositeOperation = 'source-over'; } }
       if (s.mode === 'lost') { x.globalAlpha = clamp(gone / 2.5, 0, .72); x.fillStyle = '#03070b'; x.fillRect(0, 0, W, H); }
       x.globalAlpha = 1;
     },
